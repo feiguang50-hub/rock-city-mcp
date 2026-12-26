@@ -1,0 +1,33 @@
+# Local acceptance checks
+
+Use the portable runtime or a Python 3.13 environment with app/requirements.txt. Run from the package root. Do not enable Python optimization during tests.
+
+| Check | Command in portable build | What it proves |
+|---|---|---|
+| Offline | check.cmd | Unit tests, MCP discovery, synthetic IPC, stale session rejection, planning and partial upgrades. No game required. |
+| Handshake | setup.cmd | Regenerates six configs, starts both modes, checks resource and prompt discovery and read-only refusal. A deliberate city_pause rejection may log a warning. |
+| Live reads | runtime\python.exe -B -X utf8 app\verify_live.py | Inspect the currently loaded game, roads, transport and utilities. |
+| Live MCP | runtime\python.exe -B -X utf8 app\test_maps_live.py | Read the city via observe mode, verify planning calls and PNG dimensions. Pause before the test for stable frames. |
+
+## Optional local replay
+
+Use two atlas data.json files for the same city containing bus stops only. The atlas format does not retain transport types. The first file supplies the residential cohort. The second supplies replacement stops. Optionally append minX minZ maxX maxZ in metres.
+
+~~~powershell
+.\runtime\python.exe -B -X utf8 app\test_workflow.py before\data.json after\data.json
+~~~
+
+The temporary peer is isolated from the game. The client calls city_coverage through MCP. Live planning uses bus lines only. Avoid sharing real snapshots without reviewing their contents.
+
+## Blank-context trial
+
+1. Start a new client with just the observe config. Provide no shell, previous chat, coordinates, asset IDs or helper scripts. Ask for a city diagnosis with supporting data. Require city_start to identify the current city and mode.
+2. Ask for bus coverage and two options for the largest gap. Check the tool output against the map. Homes outside the selected box do not count. Require the model to mention straight-line distances and missing capacity data.
+3. On a disposable save only, switch to play. Set a spending ceiling, an initial reserve and a short run duration. Require pause, a separate checkpoint, one small preview, one commit, a bounded run and a final pause. Reconcile cash and newly assigned IDs. Recheck city_lines if transport changed.
+4. Stop if an operation is ambiguous. Verify the new state without retrying. Record actual tool calls, timing, failures and any need for outside assistance.
+
+Readiness for other clients requires a real independent trial. Mock tests do not measure agent judgement, game-side collision checks or passenger routing.
+
+## Packaging
+
+From a clean local Git checkout with a reviewed runtime, Bridge 4.4 DLL and 4.3 rollback DLL staged locally, run Python on package_local.py. It exports tracked files from HEAD and separately builds a Windows portable archive. Inspect the checksums and extract to a new directory for testing. No upload step is included.

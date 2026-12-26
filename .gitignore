@@ -1,0 +1,15 @@
+/runtime/
+/config/
+/dist/
+/.venv/
+__pycache__/
+*.py[cod]
+*.dll
+*.exe
+*.crp
+*.zip
+*.jsonl
+*.bak
+*.log
+.env*
+/mod/backup-*/

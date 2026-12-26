@@ -1,0 +1,323 @@
+"""Spatial planning from Bridge 4.4 rows. All distances in metres."""
+
+from collections import Counter
+from heapq import heappop, heappush
+from math import cos, sin, dist
+from statistics import mean
+
+
+def chunks(rows, size):
+    for i in range(0, len(rows), size):
+        yield rows[i : i + size]
+
+
+def check_box(box):
+    if box is not None:
+        x, z, east, north = box
+        if not (-8640 <= x < east <= 8640 and -8640 <= z < north <= 8640):
+            raise ValueError("Use [minX,minZ,maxX,maxZ] within ±8640")
+
+
+def inside(point, box):
+    return box is None or box[0] <= point[0] <= box[2] and box[1] <= point[1] <= box[3]
+
+
+def survey(read, rows, column):
+    for group in chunks(rows, 32):
+        points = read("survey", *(f"{x:.2f}" for row in group for x in row[column]))["points"]
+        for row, sample in zip(group, points, strict=True):
+            if all(sample[2:6]) and sample[6] == 0:
+                yield row
+
+
+def health(snapshot, services):
+    counts = Counter(p for v in snapshot["warnings"] for p in v[4:] if p != "None")
+    status = {
+        k: snapshot[k]
+        for k in (
+            "city",
+            "frame",
+            "date",
+            "population",
+            "paused",
+            "forced",
+            "run_status",
+            "traffic_flow",
+            "cash_cents",
+            "delta_cents",
+            "demand_rcw",
+        )
+    }
+    civic = {
+        k: services[k]
+        for k in ("crime", "happiness", "workers", "garbage", "primary", "secondary", "sick")
+    }
+    loads = {}
+    for k in ("water_raw", "power_raw", "sewage_raw", "primary", "secondary"):
+        used, cap = (snapshot if k in snapshot else civic)[k]
+        loads[k] = dict(
+            used=used,
+            capacity=cap,
+            spare=cap - used,
+            percent=round(100 * used / cap, 1) if cap else None,
+        )
+    lines = [
+        {k: l.get(k) for k in ("number", "type", "vehicles", "residents", "bus_failed")}
+        for l in snapshot["lines"]
+    ]
+    return dict(
+        state=status,
+        civic=civic,
+        loads=loads,
+        problems=dict(counts.most_common(20)),
+        affected=len(snapshot["warnings"]),
+        examples=snapshot["warnings"][:6],
+        transit=lines[:32],
+        line_count=len(lines),
+        busiest=snapshot["busiest"][:5],
+    )
+
+
+def coverage(buildings, stops, radius, box):
+    check_box(box)
+    if not 10 <= radius <= 2000:
+        raise ValueError("Use a 10-2000 m service radius")
+    homes = [b for b in buildings if b[6] == "Residential" and inside(b[2], box)]
+    rows = [(min((dist(b[2], p) for p in stops), default=None), b[0], b[2]) for b in homes]
+    rows.sort(reverse=True)
+    n = len(rows)
+    distances = [d for d, _, _ in rows if d is not None]
+    count = sum(d <= radius for d in distances)
+    gaps = [
+        dict(building=i, point=p, metres=round(d, 1) if d is not None else None)
+        for d, i, p in rows
+        if d is None or d > radius
+    ]
+    return dict(
+        homes=n,
+        covered=count,
+        percent=round(100 * count / n, 1) if n else None,
+        mean_m=round(mean(distances), 1) if distances else None,
+        farthest_m=round(max(distances), 1) if distances else None,
+        gaps=gaps[:8],
+        radius=radius,
+        destinations=len(stops),
+    )
+
+
+def bus_points(lines):
+    return [p for line in lines if line["type"] == "Bus" for p in line["stops"]]
+
+
+def bus_plan(read, points, tolerance, box, radius):
+    check_box(box)
+    if (
+        not 3 <= len(points) <= 24
+        or len(set(map(tuple, points))) != len(points)
+        or not 20 <= tolerance <= 300
+    ):
+        raise ValueError("Use 3-24 distinct loop points without repeated end, tolerance 20-300 m")
+    roads = read("roads")["segments"]
+    ids = set()
+    for p in points:
+        closest = sorted(
+            (dist(p, [(x + y) / 2 for x, y in zip(a, b)]), i) for i, _, _, a, b, *_ in roads
+        )
+        ids.update(i for d, i in closest[:16] if d <= tolerance + 50)
+    choices = [c for group in chunks(sorted(ids), 64) for c in read("busstops", *group)["candidates"]]
+    proposed, snapped, used = [], [], set()
+    for j, p in enumerate(points):
+        u, v = points[j - 1], points[(j + 1) % len(points)]
+
+        def rank(c):
+            i, (x, z), q = c
+            cross = (x - q[0]) * (v[1] - u[1]) - (z - q[1]) * (v[0] - u[0])
+            return dist(p, q) + (55 if cross > 0 else 0)
+
+        valid = [
+            c for c in choices if dist(p, c[2]) <= tolerance and all(dist(c[2], q) >= 8 for q in used)
+        ]
+        if not valid:
+            raise ValueError(f"No distinct curb near waypoint {j+1}. Move it or increase tolerance.")
+        i, curb, q = min(valid, key=rank)
+        proposed.append(dict(segment=i, curb=curb))
+        snapped.append(q)
+        used.add(tuple(q))
+    homes = read("footprints")["buildings"]
+    current = bus_points(read("lines")["lines"])
+    return dict(
+        stops=proposed,
+        snapped=snapped,
+        before=coverage(homes, current, radius, box),
+        projected=coverage(homes, current + snapped, radius, box),
+        next="Review snapped stops. Pass stops to city_bus_preview. Check paths after dispatch.",
+    )
+
+
+def sites(read, asset, point, radius):
+    if not 20 <= radius <= 2000:
+        raise ValueError("Use 20-2000 m")
+    entry = next((a for a in read("services")["catalog"] if a[0] == asset and a[7]), None)
+    if entry is None:
+        raise ValueError("Unknown or locked asset. Check city_services.")
+    roads = sorted(
+        (min(dist(point, a), dist(point, b)), i) for i, _, _, a, b, *_ in read("roads")["segments"]
+    )
+    ids = [i for d, i in roads if d <= radius + 200][:192]
+    rows = [
+        r
+        for group in chunks(ids, 48)
+        for r in read("sites", asset, *group)["sites"]
+        if dist(point, r[3]) <= radius
+    ]
+    nearest = sorted(rows, key=lambda r: dist(point, r[3]))[:96]
+    result = [
+        dict(asset=asset, block=b, offset=o, segment=k, point=p, metres=round(dist(point, p), 1))
+        for b, o, k, p, _ in survey(read, nearest, 3)
+    ]
+    return dict(
+        asset_name=entry[1],
+        cost_cents=entry[5],
+        surveyed=len(nearest),
+        candidates=result[:8],
+        next="Pass asset, block and offset of one candidate to city_service_preview.",
+    )
+
+
+def plots(read, box, zone, cells):
+    check_box(box)
+    if not 1 <= cells <= 512:
+        raise ValueError("Use 1-512 cells")
+    center = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+    rows = sorted(
+        (r for r in read("blocks")["blocks"] if inside(r[2], box) and r[4]),
+        key=lambda r: dist(center, r[2]),
+    )[:128]
+    items, total = [], 0
+    for i, _, p, b, m in survey(read, rows, 2):
+        n = len(m) // 2
+        if total + n <= cells:
+            items.append(dict(block=i, build=b, mask=m, zone=zone))
+            total += n
+        if total == cells or len(items) == 16:
+            break
+    return dict(items=items, cells=total, next="Review with city_zone_batch(apply=false).")
+
+
+def chain(points, kind):
+    if not 2 <= len(points) <= 17:
+        raise ValueError("Use 2-17 vertices")
+    items = []
+    for p, q in zip(points, points[1:]):
+        if not 16 <= dist(p, q) <= 320:
+            raise ValueError(f"Edge {len(items)+1} outside 16-320m. Split or move the vertices.")
+        items.append(dict(kind=kind, start=p, end=q))
+    return items
+
+
+def corridors(read, box, threshold):
+    check_box(box)
+    if not 0 <= threshold <= 100:
+        raise ValueError("Use density 0-100")
+    edges = [
+        r
+        for r in read("roads")["segments"]
+        if r[5] >= threshold and inside([(x + y) / 2 for x, y in zip(r[3], r[4])], box)
+    ]
+    busiest = sorted(edges, key=lambda r: -r[5])[:128]
+    names = {
+        r[0]: r[1]
+        for group in chunks(busiest, 64)
+        for r in read("roadinfo", *(v[0] for v in group))["roads"]
+    }
+    pending = {r[0]: r for r in busiest}
+    groups = []
+    while pending:
+        i = next(iter(pending))
+        queue, rows = [pending.pop(i)], []
+        while queue:
+            r = queue.pop()
+            rows.append(r)
+            for k, v in list(pending.items()):
+                if set(r[1:3]).intersection(v[1:3]):
+                    queue.append(pending.pop(k))
+        groups.append(
+            dict(
+                segments=[r[0] for r in rows[:16]],
+                size=len(rows),
+                road_types=dict(Counter(names[r[0]] for r in rows)),
+                metres=round(sum(r[6] for r in rows)),
+                peak=max(r[5] for r in rows),
+                point=rows[0][3],
+                basic=[r[0] for r in rows if names[r[0]] == "Basic Road"][:16],
+            )
+        )
+    return dict(
+        matches=len(edges),
+        sampled=len(busiest),
+        corridors=sorted(groups, key=lambda g: -g["metres"])[:10],
+    )
+
+
+def clear(a, b, lots):
+    # Separating axes for an 8m half-width street and oriented building rectangles.
+    length = dist(a, b)
+    ux, uz = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    half = length / 2 + 8
+    x, z = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    for X, Z, w, h, c, s in lots:
+        i, j = X - x, Z - z
+        if abs(i) > half + w + h + 8 or abs(j) > half + w + h + 8:
+            continue
+        m, n = abs(c * ux + s * uz), abs(c * uz - s * ux)
+        if (
+            abs(i * ux + j * uz) < half + m * w + n * h
+            and abs(i * uz - j * ux) < 8 + n * w + m * h
+            and abs(i * c + j * s) < w + m * half + n * 8
+            and abs(i * s - j * c) < h + n * half + m * 8
+        ):
+            return False
+    return True
+
+
+def shortcuts(read, center, radius):
+    if not 80 <= radius <= 800:
+        raise ValueError("Use 80-800 m")
+    graph, pos = {}, {}
+    for _, i, j, p, q, _, length in read("roads")["segments"]:
+        pos[i], pos[j] = p, q
+        graph.setdefault(i, {})[j] = length
+        graph.setdefault(j, {})[i] = length
+    lots = [
+        (*p, w * 4, h * 4, cos(t), sin(t)) for _, _, p, w, h, t, _ in read("footprints")["buildings"]
+    ]
+    nodes = sorted(
+        (i for i, p in pos.items() if dist(p, center) <= radius), key=lambda i: dist(pos[i], center)
+    )[:80]
+    pairs = []
+    for k, i in enumerate(nodes):
+        best, queue = {i: 0}, [(0, i)]
+        while queue:
+            d, u = heappop(queue)
+            if d > best[u]:
+                continue
+            for v, l in graph[u].items():
+                if d + l < best.get(v, float("inf")):
+                    best[v] = d + l
+                    heappush(queue, (d + l, v))
+        for j in nodes[k + 1 :]:
+            length = dist(pos[i], pos[j])
+            gain = best.get(j, 0) - length
+            if j not in graph[i] and 16 <= length <= 320 and gain >= 95:
+                pairs.append((gain, i, j))
+    suggestions = []
+    for gain, i, j in sorted(pairs, reverse=True)[:200]:
+        if clear(pos[i], pos[j], lots):
+            suggestions.append(dict(saved_m=round(gain), items=chain([pos[i], pos[j]], "road")))
+            if len(suggestions) == 6:
+                break
+    return dict(
+        nodes_sampled=len(nodes),
+        suggestions=suggestions,
+        next="Undirected estimate only. Check crossings, terrain and city_build_preview for ONE candidate.",
+    )

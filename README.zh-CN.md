@@ -1,0 +1,81 @@
+# Rock City MCP 1.3.0-beta.1 ｜ 都市天际线一代
+
+Windows x64 便携版，随附 Rock City Bridge 4.4、源码、CPython 3.13.12 和固定版本的 MCP 依赖。无需另外安装 Python、联网下载依赖或提供模型密钥。游戏、DLC、存档和 AI 客户端需自备。服务通过本机标准输入输出通信，不监听网络端口。只适用于能在游戏所在 Windows 用户下启动本地 stdio 服务的客户端。
+
+## 三步开始
+
+1. 将整个目录解压到固定、可写的位置。首次使用请退出游戏，运行 install-mod.cmd，成功后在游戏内容管理器中启用 Rock City Bridge 4.4 并载入一座城市。本机已安装相同版本时可跳过安装。安装脚本会校验 DLL，拒绝覆盖未知版本。退出游戏后运行 mod\deploy.ps1 -Rollback 可回到 4.3，回退后请配套使用旧版服务。
+2. 在工具包目录运行 setup.cmd，生成 config 下的绝对路径配置并自检。移动目录后重做此步，并同步更新客户端中的路径。游戏未载入时 ready=false 属正常现象，工具数量和握手仍可测试。若窗口关闭过快，在终端运行 .\setup.cmd 查看输出。
+3. 选一个模式，将对应配置中的 rockcity 项合入客户端现有的本地 MCP 配置，不要覆盖其他服务。重新加载 MCP。客户端自动启动服务，无需手动启动后台程序。
+
+| 客户端接受的格式 | 只读 30 项 | 游玩 54 项 |
+|---|---|---|
+| mcpServers JSON，例如 Claude Desktop、Cursor 类配置 | config/observe.json | config/play.json |
+| mcp_servers TOML，例如 Codex | config/observe.toml | config/play.toml |
+| servers JSON，例如 VS Code | config/observe.vscode.json | config/play.vscode.json |
+
+这些是配置片段，未修改任何客户端的个人设置。具体客户端版本需支持相应格式和本地进程。若只提供命令和参数输入框，按 JSON 中 command 和 args 分别填写，每个参数单独一项。不要同时启用两个模式。建议首次先用 observe。游戏不支持多人同时下令。只读限制适用于该 MCP 进程，不限制另有本地终端权限的程序。
+
+## 直接发给 AI
+
+> 通过 rockcity 调用 city_start，确认城市和模式。查看 city_health，告诉我当前人口、交通、水电、财政和报警，提出三项有数据依据的建议。先不要改动城市。
+
+> 使用游玩模式。先确认是我要经营的城市，另存一个新检查点，再按我的人口目标分批扩建。关注交通、绿地和公共服务。每次施工先报价并检查预算，提交后检查实际结果。使用 city_watch 短时推进，结束时暂停并另存新档。超时先查状态，禁止盲目重试。
+
+内置 MCP 资源 rockcity://guide 和提示模板 play_city(goal)。如果客户端不支持资源，可将 PLAYBOOK.md 直接发给模型。协议和工具描述使用英文，可用中文下指令。金额单位为分，坐标为世界平面上的 [x,z] 米。
+
+## 排障与边界
+
+- 看不到工具时检查路径、stdio 支持、客户端许可和 setup.cmd 输出。运行时可能需要 Windows 系统组件。普通网页聊天和仅能连接远程 HTTP 的客户端无法直接使用这个本地包。
+- ready=false 时核对是否进入城市、Mod 是否启用、游戏是否响应及版本。城市重载后重新获取 session。不要恢复其他城市的票据或编号。
+- 建造报价会替换旧票据。分批施工可能部分成功。失去响应后先检查账款、设施和路网。新建存档超时先调用 city_save_status。启动器、载入城市、部分弹窗和替换 DLL 仍可能需要人工处理。
+- 只读诊断可运行 .\runtime\python.exe -B -X utf8 app\doctor.py。连接真实城市后可运行 .\runtime\python.exe -B -X utf8 app\verify_live.py。离线回归测试分别运行 app\test_bridge.py 和 app\test_ipc.py，后者使用临时模拟城市。实际城市操作不可由模拟测试替代。
+- 便携运行时在 runtime，许可证见 runtime/LICENSE.txt 和 runtime/Lib/site-packages 下各组件的 dist-info 目录。自备 Python 时可在独立虚拟环境安装 app/requirements.txt，再以该环境的 Python 执行 app/configure.py 和 app/doctor.py。Mod 的编译需要本机游戏程序集，见 mod/build.ps1。未附游戏程序集或个人存档。
+
+
+## 1.1 后台地图
+
+载入任意城市，先调用 city_start。只读和游玩模式都可使用下列接口。地图不改变模拟速度或镜头。暂停时可获得相同帧的图层，运行中会显示起止帧。多个读取之间仍可能发生手动建设，请避免并发操作。
+
+- city_map 返回 1440 × 1120 PNG。layer 可选 land 建筑、traffic 道路密度、transit 站点、services 服务设施、terrain 地形高程、utilities 管网、vacancy 未划区区块、access 住宅至原版小学直线距离。默认取建成区附近，外围设施可能在画框之外。可同时指定 center 和 span 放大。需系统支持中文字体。
+- city_nearby 返回指定点周围的道路编号、建筑、未划区格数、站点距离和报警。survey 依次为坐标、高度、是否拥有、供水、排污、供电和管网水污染。需以施工预览确定能否建设。
+- 在工具包目录运行下列命令可离线导出。输出目录必须是新目录。用浏览器打开 index.html 即可切换图层，放大并点击查坐标。文件内嵌城市数据，请按需分享。data.json 含简化建筑、路段折线、站点和异常，不含会话标识。重新运行会生成新的快照。
+
+~~~powershell
+.\runtime\python.exe -B -X utf8 app\export_maps.py maps-01 --grid 64
+.\runtime\python.exe -B -X utf8 app\export_maps.py maps-02 --center 580 624 --span 600
+.\runtime\python.exe -B -X utf8 app\test_maps_live.py
+~~~
+
+坐标 X 向右、Z 向上。主图像素 (560,560) 对应地图中心，1080 像素对应 span 米。路段曲线为近似，密度不等同车流延误。地形以地面高度插值，不能用来判定水域。小学接近程度按原版资产名统计，无原版小学时导出跳过此图层。图中公园按资产名称识别，模组建筑可能漏分。图层不表示实时动态跟踪。
+
+## 1.2 道路升级和拆除
+
+1. 使用 city_map 的 streets 图层查看道路分级，再用 traffic、city_nearby、city_road_info 检查密度、编号和公交站。先另存检查点。
+2. 调用 city_road_types 获取本次载入的资产编号、道路宽度、双向车道数和解锁状态。不同存档编号可能不同。优先选同宽道路。新建分流路或改线时先按原有 city_build_preview 和 city_build_apply 建好替代路径，再验证连通性。
+3. 暂停后用 city_road_preview(session,segment,target) 试算一段，target 为道路资产编号或字符串 remove。检查 from、to、nodes、cost_cents 和 refund_cents。新报价会作废旧道路票据。
+4. 用 city_road_apply(session,ticket,segment,action,max_cents) 提交一次，action 明确填 upgrade 或 remove，金额以分计。票据有效期 120 秒。每段独立提交，改造后以 result_segment 为准。失败或超时必须复查两端节点、现金和新旧路段，不能直接重试。
+5. 只处理符合条件的原版地面双向街道。拒绝原始高速、单行道、带站点或受保护路段。变宽和拆除要求空置、近直、没有关联建筑出入口。拆除还要求有端点为尽头或有可检测的双向替代路径。检查不保证所有车辆都能通行，不能自动迁移公交站或建筑。桥梁、隧道、高速互通和批量拆迁不在本版范围。
+6. 升级会重置路段密度。至少等车辆重新形成流量，再对照等长模拟区间。只读模式提供目录、路网查询及改造建议。退出游戏后用 mod\deploy.ps1 -Rollback 恢复 4.3，配合旧版 1.1.0 使用。
+
+
+## 1.3 规划助手
+
+开发版保留 Bridge 4.4。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
+
+| 需求 | 工具 | 结果如何使用 |
+|---|---|---|
+| 经营体检 | city_health | 查看水、电、污水、学位余量、报警、公交和财政，配合 city_watch 对比 |
+| 公交、学校、公园覆盖 | city_coverage | 查看住宅到最近目标的直线距离及最远缺口。box 按最小 X、最小 Z、最大 X、最大 Z 排列 |
+| 公交线路 | city_bus_plan | 提供顺序途经点，对比同一批住宅的预计覆盖，把 stops 交给 city_bus_preview |
+| 学校等设施选址 | city_site_plan | 输入本局已解锁的资产编号和目标位置，候选地已检查水电、排污、用地和水污染，再单独报价 |
+| 片区划分 | city_zone_plan | 从矩形区域选出具备基础服务的街区，返回的 items 交给 city_zone_batch 预检 |
+| 连续道路和管网 | city_chain_plan | 输入 2 至 17 个折点，得到 city_build_preview 所需的 items |
+| 交通诊断和分流 | city_corridors、city_shortcuts | 按节点归并高密度路段，寻找缩短绕行的连接线。无向估算未验证地形、转向和产权 |
+| 道路批量升级 | city_road_batch_preview、city_road_batch_apply | 一次最多 16 段同一目标类型，先存档再报价，120 秒内提交。逐段核价，失败时保留已完成部分，禁止直接重试 |
+
+### 推荐给新 AI 的第一条指令
+
+> 只使用 rockcity MCP。先调用 city_start，确认城市和模式。读 city_health，找出最需要改善的公共服务。用 city_coverage 定位住宅覆盖缺口，对照地图提出两个候选方案，说明费用、受益范围和风险。暂时不施工。
+
+覆盖按住宅栋数统计，不代表实际居民人数、步行时间或入学资格。道路和设施推荐采用有限候选采样。游戏负责最终施工检查。开发版尚未对外发布。

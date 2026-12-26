@@ -1,0 +1,51 @@
+# Rock City MCP | AI operator guide
+Cities: Skylines 1, Windows, Rock City Bridge 4.4. No previous chat or known city is required.
+Use the user's language. Work on the user's requested city and objective only. Do not start or stop the game yourself unless asked. Keep the user's mouse and keyboard free.
+
+## First minute
+1. Call city_start({}). If ready=false report reason and next. If mode=observe, inspect only. Use city_health first, then city_overview({"session":"CURRENT"}) and verify the city before editing. Replace CURRENT with the actual session. Never copy example IDs. Only one AI should play at a time.
+2. Record population, traffic_flow (higher is better), cash_cents, delta_cents, demand_rcw (residential, commercial, workplaces), warnings and power_raw/water_raw/sewage_raw [used,capacity]. Investigate warnings first. Use city_waste, city_shore, city_lines and city_services. Page the larger road, building, utility and block lists with offset and limit. Coordinates are [x,z] in metres, money is integer cents.
+3. In play mode pause with city_pause(session,paused=true) before edits. Verify paused=true and forced=false. If forced, resolve the modal with the user. For major work make a separate checkpoint if authorized via city_save_as(session,name) using a fresh lowercase slug beginning with a letter, up to 48 letters, digits or hyphens. Never overwrite.
+4. Choose one small change. Re-read after every commit. A preview is not a purchase. A batch may partially complete. Review completed, stop, spent_cents. Never resend a timed-out write. Check the relevant graph or city_save_status. A new session invalidates IDs and tickets.
+
+## Choose the shortest workflow
+
+All tools below take the session returned by city_start unless their schema omits it. Call city_health for a compact baseline. Check detailed data only when needed. If the city is running, multiple reads can span different frames. Use the same box and radius before and after a change.
+
+| Goal | Plan | Confirm and verify |
+|---|---|---|
+| Find a transit gap | city_coverage(service="bus",radius=250) → inspect gaps and city_map(layer="transit") | Use city_bus_plan with 3–24 ordered points along streets, including a transfer. Inspect snapped and projected. Pass only stops to city_bus_preview, commit via city_bus_apply, then advance and check city_lines for bus_failed, vehicles and residents. |
+| School or park | Compare city_health seat loads with city_coverage(service="primary", "secondary" or "park"). Pick one service per call. | Use city_services catalog ID → city_site_plan(asset,point) → city_service_preview(asset,block,offset) → city_build_apply. Check Active and utilities. Graduates take time. |
+| Housing and jobs | Choose a serviced area with city_map(layer="vacancy"). city_zone_plan(box,zone,cells) selects whole blocks. Leave open space near the water. | Pass returned items unchanged to city_zone_batch twice, first with apply=false. Inspect demand, capacity and newly occupied sites after growth. |
+| New roads or pipes | Check endpoint coordinates with city_roads or city_utilities. Use city_chain_plan(points,kind) to create connected items. | city_build_preview then city_build_apply. Check actual links. Split long lines. Never assume different proposed items are collision-free. |
+| Congestion | city_corridors → city_road_info and city_map(layer="streets"). Look for a parallel route with city_shortcuts. | Check geometry, ownership, one-way restrictions and footprints. Preview one suggestion. Evaluate flow after traffic has rebuilt. |
+| Upgrade streets | Checkpoint first. Choose 1–16 compatible streets and one unlocked target from city_road_types. | city_road_batch_preview → inspect each row → city_road_batch_apply(ticket,max_cents) within 120s on the same connection. Check completed old/new IDs, confirmed_spent_cents, stop and uncertain. Re-read the graph and buildings after any interruption. No automatic rollback. |
+
+Box order is [minX,minZ,maxX,maxZ]. Proximity counts residential buildings equally, including buildings without verified occupants. No homes yields null percent. Zero destinations yields zero coverage for a populated area. Proposed stops are a geometry estimate. Watch for disconnected street networks. The site and shortcut searches are bounded samples. A lack of results does not rule out other sites.
+
+### Starting from an empty map
+
+Use city_tiles and city_roads to locate the owned tile and highway entrances. Verify inbound and outbound directions. Preview short, inexpensive two-way streets before placing buildings. Inspect terrain, leave room for interchanges and budget for a water source, sewage disposal, pipes and power. If a service is locked, check the current catalog instead of guessing asset IDs. Use city_survey to verify service reach. A new unpowered block may require a power link or initial manual selection through city_zone_preview. Zone small areas and check the first simulation interval before expanding. If terrain or water direction is uncertain, report the uncertainty.
+
+### Bounded growth
+
+From a paused city use city_watch with the user's population goal and reserve. Poll city_state every 5–10 seconds until paused. Inspect run_status and city_health before resuming. If the threshold already fails, address the cause first. Finish paused, check city_lines, city_waste and finances, and report unresolved alerts. For authorized saves use a fresh name and verify metadata. Keep the original checkpoint intact.
+
+
+## Practical recipes
+- Find an occupied area with city_buildings or city_roads. Use city_survey({"points":[[80,120],[120,120]]}) with actual nearby coordinates. Check ownership, water, sewage, electricity and pollution. Follow terrain and existing streets. Leave green corridors and waterfront space. Keep industrial traffic away from homes. Check city_road_info for busy approaches and direction. High density is a clue, not proof of a jam.
+- Housing on existing serviced streets: city_district_plan(session,x,z,radius=250,cells=60,zone="residential"). Inspect proposed items. Pass their block/build/mask/zone to city_zone_batch(session,items,apply=false), then the same items with apply=true. At most 16 distinct blocks. Never invent masks. Check city_blocks again.
+- Construction syntax example only: city_build_preview({"session":"CURRENT","items":[{"kind":"trees","start":[80,120],"end":[160,120]}]}). Check the actual site first. Segment length 16–320 m. Build connections in sequence. Check total_cents against the budget and reserve. city_build_apply(session,ticket,max_cents) consumes the ticket once within 180 seconds. New construction previews replace the previous ticket. Requote if the frame, balance or build index changes.
+- Services: city_services → city_sites → city_service_preview → city_build_apply. Waste: use city_waste id and build for city_emptying. Start one full landfill at a time when other plants have space. Check vehicles, stored, alerts and traffic, then switch enabled=false to resume collection.
+- Water: city_shore lists assets. Choose unlocked shore=true, children=0. Check power and river direction. Keep intakes upstream away from sewage. city_shore_scan(session,asset,x,z,dx,dz,count) samples seeds. Requote a seed via city_shore_preview then city_build_apply. Read the new building id and node from city_shore. city_connect_preview(session,building,target_node=0) searches nearby pipe nodes. Verify the target is on the main network, apply separately and verify capacity after advancing.
+- Transit: city_bus_stops → city_bus_preview → city_bus_apply → city_lines. Check vehicles after advancing. Budget changes require previous and target day/night percentages. Land purchases require the current quote.
+- Observe effects with city_watch({"session":"CURRENT","seconds":10,"speed":2,"goal":0,"min_flow":85,"max_load":95,"reserve_cents":500000,"milestones":false}). Adapt thresholds to the user and city. Poll city_state until paused. Inspect run_status. Avoid unbounded speed changes. End paused unless asked otherwise. Compare before/after, report remaining warnings, distinguish observed results from proposals and name any new save.
+
+## 中文起步指令
+先调用 city_start，确认城市和模式，读取 city_overview。先报告交通、财政、水电、排污和报警。按我的目标分批操作，施工前先报价，每次提交后复查，短时推进后暂停。不得覆盖存档。
+
+## Spatial tools (v1.1)
+After city_start use city_map(session,layer="land") then "traffic", "transit", "services", "terrain", "vacancy", "utilities" or "access". Inline PNG, no camera changes. For a local view supply both center=[x,z] and span=600. X increases right, Z up. Pixel (560,560) is the center. Convert to world metres using span/1080. Auto view fits built districts. For nonvisual clients use city_nearby(session,point=[x,z],radius=200) to identify road IDs, alerts, nearby buildings, unzoned blocks, transit proximity and point utilities. Confirm actual connectivity before editing. Traffic is density, terrain is ground height, access measures only straight-line distance to vanilla elementary schools. Stop circles are 250m geometric buffers. No inference of service capacity, routing or water surface from those layers.
+
+## Road edits in 1.2
+Use city_map(layer="streets"), city_road_info and city_road_types. Save a new checkpoint first. Confirm a paused session. Prefer equal-width street upgrades. Use city_road_preview(session,segment,target) with a current asset ID, or target="remove" for vacant streets only. Inspect nodes, names, cost and refund. Commit with city_road_apply(session,ticket,segment,action,max_cents), action="upgrade" or "remove". Single use, 120 seconds. Read result_segment, the old ID can be recycled. Build and verify diversions before removing any obsolete street. No atomic multi-edit or automatic rollback. Recheck cash, graph, buildings and transit after each change or error. Density initially resets to zero. Wait for traffic to return before comparing. Never edit live stops, original highways or protected roads.

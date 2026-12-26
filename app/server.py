@@ -1,0 +1,600 @@
+"""Rock City Bridge local MCP server. Only stdio is exposed."""
+
+from typing import Literal
+from threading import RLock
+import time
+import background
+from mcp.server.fastmcp import FastMCP
+from city import request
+from pydantic import BaseModel, ConfigDict, FiniteFloat
+
+from pathlib import Path
+import sys
+from mcp.types import ToolAnnotations
+import city
+
+ROOT = Path(__file__).resolve().parent.parent
+READ_ONLY = "--play" not in sys.argv
+READS = set(
+    """city_road_types city_map city_nearby city_start city_state city_overview city_roads city_blocks city_buildings
+city_survey city_utilities city_services city_sites city_road_info city_save_status
+city_budgets city_tiles city_lines city_bus_stops city_district_plan city_waste city_shore""".split()
+)
+GUIDE = (ROOT / "PLAYBOOK.md").read_text(encoding="utf-8-sig")
+MODE = "observe" if READ_ONLY else "play"
+mcp = FastMCP(
+    "Rock City MCP",
+    instructions=(
+        f"Cities: Skylines 1 on this PC. Mode: {MODE}. Call city_start first, then city_health. Use city_map for PNG maps, city_nearby for numeric spatial queries. "
+        "Read rockcity://guide for examples. Use only the current session and the user's goals. "
+        "Pause before edits. Preview, apply once, check partial results and actual spend. "
+        "Never retry a timed-out mutation blindly. Costs are cents, coordinates are [x,z] metres. "
+        "Prefer bounded city_watch, then verify pause. New save names only."
+    ),
+    log_level="WARNING",
+)
+
+
+def expose(fn):
+    read = fn.__name__ in READS
+    if read or not READ_ONLY:
+        mcp.tool(
+            annotations=ToolAnnotations(
+                readOnlyHint=read, openWorldHint=False, destructiveHint=not read, idempotentHint=read
+            )
+        )(fn)
+    return fn
+
+
+@mcp.resource("rockcity://guide")
+def guide() -> str:
+    """First session, city operations and recovery."""
+    return GUIDE
+
+
+@mcp.prompt()
+def play_city(goal: str) -> str:
+    """Start a city management session for a user-supplied goal."""
+    return f"Goal: {goal}\nCall city_start first, then city_health. Use city_map for PNG maps, city_nearby for numeric spatial queries. Respect the active mode.\n{GUIDE}"
+
+
+@expose
+def city_start() -> dict:
+    """Start here. Read-only readiness, mode, session, city health and next steps. Works without a loaded game."""
+    installed = (
+        city.ROOT.parent
+        / "Colossal Order"
+        / "Cities_Skylines"
+        / "Addons"
+        / "Mods"
+        / "RockCityBridge4"
+        / "RockCityBridge4.dll"
+    )
+    result = dict(
+        package="1.3.0-beta.1",
+        bridge="4.4",
+        mode=MODE,
+        standard_mod_path_exists=installed.is_file(),
+        guide="rockcity://guide",
+        units="money in cents, world coordinates [x,z] metres",
+    )
+    try:
+        state = request("state")
+    except (OSError, ValueError, RuntimeError) as exc:
+        return dict(
+            result,
+            ready=False,
+            reason=str(exc),
+            next="Install mod if missing. Enable Rock City Bridge 4.4 in Content Manager, load a city, wait until responsive and call city_start again.",
+        )
+    if (state.get("version"), state.get("revision")) != (4, 4):
+        return dict(
+            result,
+            ready=False,
+            state=state,
+            next="Bridge version mismatch. Use matching 4.4 DLL before editing.",
+        )
+    return dict(
+        result,
+        ready=True,
+        state=state,
+        session=state["session"],
+        next="Call city_health with this session. Use city_coverage, city_corridors and city_site_plan for detail. Check city name, traffic, demand, water, power, sewage and alerts. "
+        + (
+            "Observation only. Report findings."
+            if READ_ONLY
+            else "Pause before building. Preview, commit once within budget, inspect stop, then city_watch and verify."
+        ),
+    )
+
+
+Zone = Literal["residential", "commercial", "industrial", "densehome", "denseshop", "office"]
+control = RLock()
+
+
+@expose
+def city_state() -> dict:
+    """Inspect the loaded city. Cash and weekly change are cents. Demand is residential, commercial, workplace. Utilities are used/capacity in engine units."""
+    return request("state")
+
+
+@expose
+def city_roads(offset: int = 0, limit: int = 100) -> dict:
+    """Road graph. Each row is segment id, start/end node ids, start/end [x,z], traffic density and length. At least one endpoint is in owned area."""
+    return page(request("roads"), "segments", offset, limit)
+
+
+@expose
+def city_blocks(offset: int = 0, limit: int = 100) -> dict:
+    """Available roadside blocks. Rows contain block id, segment id, center [x,z], build index and free-cell mask (one hex byte per cell)."""
+    return page(request("blocks"), "blocks", offset, limit)
+
+
+def page(data, key, offset, limit):
+    if offset < 0 or not 1 <= limit <= 500:
+        raise ValueError("Use a nonnegative offset and 1 to 500 rows")
+    data["total"] = len(data[key])
+    data[key] = data[key][offset : offset + limit]
+    return data
+
+
+@expose
+def city_pause(session: str, paused: bool) -> dict:
+    """Pause or resume the inspected session. Check the resulting frame and pause state."""
+    with control:
+        return request("pause", int(paused), expected=session)
+
+
+@expose
+def city_speed(session: str, speed: int) -> dict:
+    """Start simulation at selected speed (1-3). This resumes a paused city. Use city_advance for bounded runs."""
+    if speed not in (1, 2, 3):
+        raise ValueError("Invalid speed")
+    with control:
+        return request("speed", speed, expected=session)
+
+
+@expose
+def city_advance(session: str, seconds: float = 2, speed: int = 1) -> dict:
+    """Run a paused city for 0.1 to 10 real seconds. Restore previous speed, then pause and verify frames stopped. Requires a responsive game and active server."""
+    if not 0.1 <= seconds <= 10 or speed not in (1, 2, 3):
+        raise ValueError("Invalid duration or speed")
+    with control:
+        start = request("state", expected=session)
+        if start.get("revision"):
+            return background.advance(session, seconds, speed)
+        if not start["paused"] or start["speed"] not in (1, 2, 3):
+            raise ValueError("Start with a paused city at a normal speed")
+        try:
+            running = city_speed(session, speed)
+            if running["paused"] or running["speed"] != speed:
+                raise RuntimeError("Speed change did not resume the simulation")
+            time.sleep(seconds)
+        finally:
+            try:
+                if speed != start["speed"]:
+                    city_speed(session, start["speed"])
+            finally:
+                city_pause(session, True)
+        stopped = request("state", expected=session)
+        time.sleep(0.2)
+        end = request("state", expected=session)
+        if not end["paused"] or end["frame"] != stopped["frame"] or end["speed"] != start["speed"]:
+            raise RuntimeError("Stop verification failed. Inspect city_state")
+        return dict(before=start, after=end, frames=end["frame"] - start["frame"])
+
+
+@expose
+def city_zone_preview(session: str, block: int, zone: Zone) -> dict:
+    """Preview filling currently free cells of one block in a paused city. Check utilities and location separately."""
+    blocks = request("blocks", expected=session)["blocks"]
+    row = next((b for b in blocks if b[0] == block), None)
+    if row is None:
+        raise ValueError("No eligible free cells")
+    _, segment, center, build, mask = row
+    out = request("zone", block, build, mask, zone, "preview", expected=session)
+    return dict(out, segment=segment, center=center, build=build, mask=mask)
+
+
+@expose
+def city_zone_apply(session: str, block: int, zone: Zone, build: int, mask: str) -> dict:
+    """Commit one preview using its exact block, zone, build and mask in the same paused session. Recheck city_blocks after applying."""
+    with control:
+        return request("zone", block, build, mask, zone, "apply", expected=session)
+
+
+Point = tuple[FiniteFloat, FiniteFloat]
+
+
+@expose
+def city_buildings(offset: int = 0, limit: int = 100) -> dict:
+    """Building lots [id, asset, center xz, width in cells, length in cells, angle radians, service] in owned areas."""
+    return page(request("footprints"), "buildings", offset, limit)
+
+
+class ZoneItem(BaseModel):
+    block: int
+    zone: Zone
+    build: int
+    mask: str
+
+
+@expose
+def city_zone_batch(session: str, items: list[ZoneItem], apply: bool = False) -> dict:
+    """Check up to 16 distinct roadside lots from city_blocks. Supply exact masks and build indices. Set apply=true to zone after checking all. Commits are sequential and may stop partway."""
+    if not 1 <= len(items) <= 16 or len({i.block for i in items}) != len(items):
+        raise ValueError("Provide 1 to 16 distinct blocks")
+    with control:
+        try:
+            return background.zones(session, [(i.block, i.build, i.mask, i.zone) for i in items], apply)
+        except RuntimeError as exc:
+            if str(exc) != "unknown command":
+                raise
+
+        def process(i, mode):
+            return request("zone", i.block, i.build, i.mask, i.zone, mode, expected=session)
+
+        previews = [process(i, "preview") for i in items]
+        done = []
+        if apply:
+            for item in items:
+                try:
+                    done.append(process(item, "apply"))
+                except Exception as err:
+                    return dict(previews=previews, completed=done, stop=str(err))
+        return dict(previews=previews, completed=done, stop=None)
+
+
+class BuildItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["road", "avenue", "trees", "oneway", "ramp", "pipe", "power", "wind", "tower"]
+    start: Point
+    end: Point | None = None
+    control: Point | None = None
+
+    def encode(self):
+        site = self.kind in ("wind", "tower")
+        if site != (self.end is None):
+            raise ValueError("Lines require end. Buildings only use start.")
+        if self.control is not None and self.kind in ("pipe", "power", "tower", "wind"):
+            raise ValueError("Curves only supported for roads")
+        return (
+            self.kind
+            + ","
+            + ",".join(
+                f"{n:.2f}" for n in (*self.start, *(self.end or self.start), *(self.control or ()))
+            )
+        )
+
+
+@expose
+def city_survey(points: list[Point]) -> dict:
+    """Survey 1-32 world [x,z] coordinates. Rows: point, height, owned, water, sewage, electricity, water pollution."""
+    if not 1 <= len(points) <= 32:
+        raise ValueError("Use 1-32 points")
+    return request("survey", *(f"{v:.2f}" for p in points for v in p))
+
+
+@expose
+def city_utilities(offset: int = 0, limit: int = 100) -> dict:
+    """Water/power edges [id,asset,node1,node2,xz1,xz2,flags1,flags2,y1,y2] and utilities or alerts [id,asset,xz,flags,problem1,problem2]. Both arrays use the same offset."""
+    result = request("utilities")
+    result["site_count"] = len(result["sites_and_alerts"])
+    result["sites_and_alerts"] = result["sites_and_alerts"][offset : offset + limit]
+    return page(result, "links", offset, limit)
+
+
+@expose
+def city_build_preview(session: str, items: list[BuildItem]) -> dict:
+    """Quote 1-16 operations in paused city, in cents. Straight road/pipe/power endpoints are world [x,z] in metres, 16-320 m long. Snap within 1 m. Compatible road types may join. Optional road control is the tangent intersection. Wind/tower take start only. Checks against current map, not other proposed items. Replaces previous quote."""
+    if not 1 <= len(items) <= 16:
+        raise ValueError("Use 1-16 operations")
+    with control:
+        return request("buildpreview", *(i.encode() for i in items), expected=session)
+
+
+@expose
+def city_build_apply(session: str, ticket: str, max_cents: int) -> dict:
+    """Spend in-game money to build the quoted plan. Single-use ticket expires after 180 s. Recheck each item, stop on first error, keep previous successes. Inspect stop, actual spend and graph before retrying."""
+    if not 1 <= max_cents <= 2147483647:
+        raise ValueError("Invalid budget")
+    with control:
+        return request("buildapply", ticket, max_cents, expected=session)
+
+
+@expose
+def city_services() -> dict:
+    """Read civic metrics, facilities and assets [id,name,AI,width,depth,price,upkeep,unlocked]. Asset IDs only apply within this session."""
+    return request("services")
+
+
+@expose
+def city_sites(session: str, asset: int, segments: list[int]) -> dict:
+    """Find candidate lots [block,offset,segment,center,angle] for a service. Empty list searches all streets. Recheck ownership, utilities and price before building."""
+    return request("sites", asset, *segments, expected=session)
+
+
+@expose
+def city_service_preview(session: str, asset: int, block: int, offset: int) -> dict:
+    """Quote one roadside facility using the current catalog and city_sites. Review the asset, road and cost, then use city_build_apply."""
+    with control:
+        return request("buildpreview", f"civic,{asset},{block},{offset},0", expected=session)
+
+
+@expose
+def city_overview(session: str) -> dict:
+    """Snapshot current traffic flow percent, busiest segments, utility alerts, budgets and transit lines."""
+    return background.overview(session)
+
+
+@expose
+def city_road_info(segments: list[int]) -> dict:
+    """Inspect 1-64 segments. Rows: ID, prefab, flags including Invert, start and end directions, middle XZ, density."""
+    return request("roadinfo", *segments)
+
+
+@expose
+def city_save_as(session: str, name: str) -> dict:
+    """Paused city only. Create a NEW local save under a fresh lowercase slug. Verify file and metadata. Do not resend on timeout."""
+    with control:
+        return background.save_as(session, name)
+
+
+@expose
+def city_save_status() -> dict:
+    """Check native save completion and file size without starting a save."""
+    return request("savestatus")
+
+
+@expose
+def city_budgets() -> dict:
+    """Current day and night service budgets, percentages."""
+    return request("budgets")
+
+
+@expose
+def city_budget_set(
+    session: str, service: str, previous: tuple[int, int], target: tuple[int, int]
+) -> dict:
+    """Paused city. Supply old and new [day,night] budget percentages 50-150 for a city_budgets key."""
+    with control:
+        return request("budgets", service, *previous, *target, expected=session)
+
+
+@expose
+def city_tiles() -> dict:
+    """Rows: tile ID, ownership order, purchasable, price in cents, center XZ."""
+    return request("tiles")
+
+
+@expose
+def city_tile_buy(session: str, tile: int, price_cents: int) -> dict:
+    """Buy an available tile while paused at exactly the quoted game price. Verify ownership after exceptions."""
+    with control:
+        return request("tiles", tile, price_cents, expected=session)
+
+
+@expose
+def city_lines() -> dict:
+    """Transit lines, flags, actual vehicles, average passenger counters and ordered stop coordinates."""
+    return request("lines")
+
+
+@expose
+def city_bus_stops(segments: list[int]) -> dict:
+    """Search 1-64 streets. Results [segment, curb XZ for preview, snapped stop XZ]."""
+    return request("busstops", *segments)
+
+
+class BusStop(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    segment: int
+    curb: Point
+
+
+@expose
+def city_bus_preview(session: str, stops: list[BusStop], color: str = "e57925") -> dict:
+    """Snap 3-24 stops to road lanes near the requested curb XZ at segment midpoints. Omit duplicate final stop. Color is lowercase hex. Paths verified only after simulation."""
+    if not 3 <= len(stops) <= 24:
+        raise ValueError("Use 3-24 stops")
+    with control:
+        return request(
+            "buspreview",
+            color,
+            *(f"{s.segment},{s.curb[0]:.2f},{s.curb[1]:.2f}" for s in stops),
+            expected=session,
+        )
+
+
+@expose
+def city_bus_apply(session: str, ticket: str) -> dict:
+    """Commit a paused session bus preview, closing the loop. Recheck flags and dispatch via city_lines after advancing."""
+    with control:
+        return request("busapply", ticket, expected=session)
+
+
+@expose
+def city_guarded_run(session: str, seconds: float = 3, speed: int = 1) -> dict:
+    """Advance up to 60 real seconds. In-game guard pauses on timeout, cash below zero or power, water or sewage deficit."""
+    with control:
+        return background.advance(session, seconds, speed)
+
+
+@expose
+def city_district_plan(
+    session: str, x: float, z: float, radius: int = 300, cells: int = 160, zone: Zone = "densehome"
+) -> dict:
+    """Read-only neighborhood proposal on existing roads. Non-industrial only. Check park and bus candidates separately. Recheck zone items when paused."""
+    return background.district(session, x, z, radius, cells, zone)
+
+
+@expose
+def city_watch(
+    session: str,
+    seconds: float = 60,
+    speed: int = 3,
+    goal: int = 0,
+    min_flow: int = 85,
+    max_load: int = 95,
+    reserve_cents: int = 500000,
+    milestones: bool = False,
+) -> dict:
+    """Start a guarded run and return immediately. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused."""
+    with control:
+        return background.watch(
+            session, seconds, speed, goal, min_flow, max_load, reserve_cents, milestones
+        )
+
+
+@expose
+def city_waste() -> dict:
+    """Inspect landfill and processing buffers, vehicle counts and alerts. Processing zero means landfill."""
+    return request("waste")
+
+
+@expose
+def city_emptying(session: str, building: int, build: int, enabled: bool) -> dict:
+    """Set native landfill emptying while paused using id and build from city_waste. Advance for trucks to move."""
+    with control:
+        return request("emptying", building, build, int(enabled), expected=session)
+
+
+@expose
+def city_shore() -> dict:
+    """List shoreline water assets and buildings, pipe nodes, rates and problems."""
+    return request("shore")
+
+
+@expose
+def city_shore_preview(session: str, asset: int, x: FiniteFloat, z: FiniteFloat) -> dict:
+    """Snap near bank and quote one pump, drain or treatment plant. Apply separately with city_build_apply. Check power and downstream pollution."""
+    with control:
+        return background.shore_preview(session, asset, x, z)
+
+
+@expose
+def city_connect_preview(session: str, building: int, target_node: int = 0) -> dict:
+    """Quote connection to a specific pipe node or try eight nearest. Verify target network before city_build_apply."""
+    with control:
+        return background.connect_preview(session, building, target_node)
+
+
+@expose
+def city_shore_scan(
+    session: str,
+    asset: int,
+    x: FiniteFloat,
+    z: FiniteFloat,
+    dx: FiniteFloat,
+    dz: FiniteFloat,
+    count: int = 8,
+) -> dict:
+    """Probe up to 16 shoreline seeds while paused. Replaces build tickets. Requote one seed to build. Center power is indicative only."""
+    with control:
+        return background.shore_scan(session, asset, x, z, dx, dz, count)
+
+
+from mcp.server.fastmcp import Image as MapImage
+import atlas
+
+
+@expose
+def city_map(
+    session: str,
+    layer: Literal[
+        "land", "traffic", "transit", "services", "terrain", "utilities", "vacancy", "access", "streets"
+    ] = "land",
+    center: Point | None = None,
+    span: int = 0,
+) -> MapImage:
+    """Return a PNG of the built-up area or center=[x,z] with span (120-17280 m). X right, Z up. Density is not delay. Terrain is ground height, access is vanilla school proximity. Pause separately for coherent frames."""
+    with control:
+        d = atlas.capture(session, center, span, 32 if layer == "terrain" else 0)
+        return MapImage(data=atlas.render(d, layer), format="png")
+
+
+@expose
+def city_nearby(session: str, point: Point, radius: int = 200) -> dict:
+    """Nearby buildings, roads, alerts, free cells, point utilities and stop proximity. Radius 10-2000 m. Geometric distances, not travel times."""
+    with control:
+        if not 10 <= radius <= 2000:
+            raise ValueError("Use 10-2000m")
+        d = atlas.capture(session, point, max(120, radius * 2))
+        result = atlas.nearby(d, point, radius)
+        result["survey"] = request("survey", *(f"{v:.2f}" for v in point), expected=session)["points"][0]
+        return result
+
+
+def public_street(name):
+    return name.startswith(
+        ("Basic Road", "Small Road", "Small 4 Lane Road", "Medium Road", "Large Road")
+    )
+
+
+@expose
+def city_road_types() -> dict:
+    """Surface street catalog [asset,name,width_m,forward_lanes,backward_lanes,unlocked]. Verify a particular upgrade by preview."""
+    result = request("roadtypes")
+    result["types"] = [row for row in result["types"] if public_street(row[1])]
+    return result
+
+
+@expose
+def city_road_preview(session: str, segment: int, target: int | Literal["remove"]) -> dict:
+    """Quote a replacement using a city_road_types asset, or 'remove' for an unzoned street. Pause first. Inspect names, nodes, price and refund. Replaces prior road ticket."""
+    if not 1 <= segment <= 65535 or (target != "remove" and target < 0):
+        raise ValueError("Invalid road arguments")
+    with control:
+        quote = request("roadpreview", segment, target, expected=session)
+        if not public_street(quote["from"]) or (quote["to"] and not public_street(quote["to"])):
+            raise ValueError("Internal facility roads are not editable")
+        return quote
+
+
+@expose
+def city_road_apply(
+    session: str, ticket: str, segment: int, action: Literal["upgrade", "remove"], max_cents: int
+) -> dict:
+    """Commit one quoted road edit within 120 seconds. Use a fresh checkpoint first. Recheck graph and buildings even on failure. Never retry blindly."""
+    if (
+        not 1 <= segment <= 65535
+        or not 0 <= max_cents <= 2147483647
+        or action not in ("upgrade", "remove")
+    ):
+        raise ValueError("Invalid road confirmation")
+    with control:
+        return request("roadapply", ticket, segment, max_cents, action, expected=session)
+
+
+import assistant_tools as assistants
+
+READS.update(fn.__name__ for fn in assistants.READS)
+for planner in assistants.READS:
+    expose(planner)
+
+batches = assistants.RoadBatches(city_road_preview, city_road_apply)
+
+
+@expose
+def city_road_batch_preview(session: str, segments: list[int], target: int) -> dict:
+    """Quote 1-16 distinct upgrades to one city_road_types asset. Replaces single-road ticket. Inspect all rows, total cents and cash. No removal. Batch ticket lasts 120s in this MCP process."""
+    with control:
+        return batches.quote(session, segments, target)
+
+
+@expose
+def city_road_batch_apply(session: str, ticket: str, max_cents: int) -> dict:
+    """Spend up to max_cents on a quoted upgrade batch. Checkpoint first. Requotes each segment, stops on change or failure without rollback. Inspect completed, stop, uncertain and new road IDs."""
+    with control:
+        return batches.commit(session, ticket, max_cents)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--read-only", action="store_true")
+    modes.add_argument("--play", action="store_true")
+    parser.parse_args()
+    mcp.run(transport="stdio")
