@@ -4,14 +4,14 @@ Start with the [source quickstart](../README.md). Setup writes only inside the c
 
 ## Start with uvx
 
-With uv installed, run `uvx --python 3.13 --from . rock-city-mcp --tutorial` in the repository. This is a self-contained smoke test and exits after comparing two routes. For an interactive client use the example below. Replace the sample directory with the absolute path to a trusted checkout or a local Rock City wheel. Each array element is a single argument even when paths contain spaces.
+With uv installed, run `uvx --python 3.13 --from . rock-city-mcp --tutorial` in the repository. This is a self-contained smoke test and exits after comparing two routes. For an interactive client use the example below. Use the pinned Git URL with Git installed, or replace it with the absolute path to a trusted checkout or a local Rock City wheel. Each array element is a single argument even when paths contain spaces.
 
 ~~~json
 {
   "mcpServers": {
     "rockcity": {
       "command": "uvx",
-      "args": ["--python", "3.13", "--from", "X:/RockCity", "rock-city-mcp", "--demo"]
+      "args": ["--python", "3.13", "--from", "git+https://github.com/feiguang50-hub/rock-city-mcp.git@v1.4.0", "rock-city-mcp", "--demo"]
     }
   }
 }
@@ -19,7 +19,7 @@ With uv installed, run `uvx --python 3.13 --from . rock-city-mcp --tutorial` in 
 
 Run the terminal tour once with the same source path to populate the package cache. If the client cannot find uvx, give it the full executable path. Use `--read-only` instead of `--demo` to observe a loaded city on Windows. Editing requires explicit `--play`. The smaller editing mode takes both `--play` and `--focus`.
 
-The wheel contains the Python server and handbook. The game still needs the separately compiled Bridge 4.6 from the source checkout. To install the wheel without uv, create a Python 3.13 virtual environment, run `python -m pip install .` in the checkout and configure the resulting `rock-city-mcp` executable with only the mode flags. This candidate has no public registry release.
+The wheel contains the Python server and handbook. The game still needs the separately compiled Bridge 4.6 from the source checkout. To install the wheel without uv, create a Python 3.13 virtual environment, run `python -m pip install .` in the checkout and configure the resulting `rock-city-mcp` executable with only the mode flags. The project distributes source through [GitHub Releases](https://github.com/feiguang50-hub/rock-city-mcp/releases). No PyPI package is required.
 
 ## Select a mode
 

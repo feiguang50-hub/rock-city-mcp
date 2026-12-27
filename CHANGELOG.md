@@ -1,5 +1,12 @@
 # Changes
 
+## 1.4.0 · First public release · 2026-12-27
+
+- Published the Python MCP server, Bridge 4.6 C# sources, documentation and synthetic tutorial under the [MIT License](LICENSE).
+- Start the three-stop route comparison without a game, then connect to a loaded city on Windows through observe, focus or play.
+- Includes a bilingual route lab, [a 20,000-resident field report](docs/field-report.md) and [reproducible agent challenges](docs/challenges.md).
+- Existing Bridge 4.6 users can keep their installed mod. Regenerate any client paths that changed.
+
 ## 1.4.0-rc.3 · Private candidate
 
 - Run the terminal tour or start an MCP server through uvx or a local Python wheel. The game mod is still a separate Windows build.

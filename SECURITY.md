@@ -9,4 +9,4 @@ Treat the game, mod and local MCP client as trusted programs running under the s
 
 ## Report a sensitive issue
 
-For this private candidate, contact the repository owner privately through your existing collaboration channel. Include the commit, mode, operating system, impact and a minimal synthetic reproduction. If no private channel is available, request one without including sensitive details. Do not put exploit details, tokens or personal information into public issues. No public reporting address has been designated yet.
+Use [GitHub private vulnerability reporting](https://github.com/feiguang50-hub/rock-city-mcp/security/advisories/new) to contact the maintainers. Include the commit, mode, operating system, impact and a minimal synthetic reproduction. If no private channel is available, request one without including sensitive details. Do not put exploit details, tokens or personal information into public issues.

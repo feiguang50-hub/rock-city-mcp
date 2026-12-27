@@ -1,6 +1,6 @@
 # Contributing to Rock City MCP
 
-Thanks for helping test the release candidate. The project is private and the owner has deferred the license decision. Keep changes within the authorized repository. Please hold external code contributions until licensing is settled.
+Welcome! We accept issues and pull requests in English or Chinese. Share only material you can contribute under the [MIT License](LICENSE). Include a small synthetic example when reporting a planning error.
 
 ## Start small
 

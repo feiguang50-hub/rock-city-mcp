@@ -8,19 +8,21 @@
 
 同一座城市里，持续高密度路段从 911 米增至 1,433 米，又降至 627 米。中途也遇到过垃圾库存下降、居民楼收运告警反而上升的情况。[查看实测条件与局限](docs/field-report.md)。
 
-**1.4.0-rc.3 源码候选版**，配套 Bridge 4.6。仓库暂时私有，许可证待定。源码不含游戏文件、存档、运行时或编译好的 Mod。
+[**下载 v1.4.0 正式源码**](https://github.com/feiguang50-hub/rock-city-mcp/releases/tag/v1.4.0) · Bridge 4.6 · [MIT 许可证](LICENSE) · [反馈问题](https://github.com/feiguang50-hub/rock-city-mcp/issues/new/choose)
+
+本项目由社区独立开发，项目自有代码和文档采用 MIT 许可证。游戏及第三方依赖沿用各自的许可条款。源码不含游戏文件、存档、运行时或编译好的 Mod。
 
 ## 不装游戏也能试
 
-**直接看地图**　下载 [公交规划实验](docs/route-lab.html)，用浏览器打开即可离线切换现状、A 线和 B 线。两个方案都是三个站。哪一个覆盖更多住宅？改用它会漏掉哪一栋？页面回放的是 MCP 在模拟小镇里返回的数据。
+**直接看地图**　下载 [公交规划实验](https://github.com/feiguang50-hub/rock-city-mcp/releases/download/v1.4.0/route-lab.html)，用浏览器打开即可离线切换现状、A 线和 B 线。两个方案都是三个站。哪一个覆盖更多住宅？改用它会漏掉哪一栋？页面回放的是 MCP 在模拟小镇里返回的数据。
 
-**实际运行服务**　装有 uv 时，在源码目录执行下面一条命令。首次运行需要联网下载依赖。
+**实际运行服务**　装有 uv 和 Git 时，在任意目录执行下面一条命令。首次运行需要联网下载依赖。
 
 ~~~powershell
-uvx --python 3.13 --from . rock-city-mcp --tutorial
+uvx --python 3.13 --from git+https://github.com/feiguang50-hub/rock-city-mcp.git@v1.4.0 rock-city-mcp --tutorial
 ~~~
 
-命令行体验用 `--tutorial`，运行后会自动退出。给 AI 客户端配置时用 `--demo`，并将点号换成源码目录的绝对路径，见 [uvx 配置示例](docs/setup.md#start-with-uvx)。
+已下载源码包时，可在解压后的项目根目录将命令中的 Git 地址替换为点号。命令行体验用 `--tutorial`，运行后会自动退出。给 AI 客户端配置时用 `--demo`，可使用上面的版本地址或源码目录的绝对路径，见 [uvx 配置示例](docs/setup.md#start-with-uvx)。
 
 真实 MCP 客户端会在模拟小镇里调用 10 个只读工具。同样是三个站点，A 线覆盖 5 栋，B 线覆盖 7 栋，但 B 线会漏掉 4 号住宅。车库能建，线路还没解锁。试试你的 AI 能否发现这个限制。演示不需要模型密钥，也不会访问游戏。
 
@@ -118,7 +120,7 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 
 ## 规划助手
 
-开发版保留 Bridge 4.6。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
+本版配套 Bridge 4.6。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
 
 | 需求 | 工具 | 结果如何使用 |
 |---|---|---|---|
@@ -135,4 +137,4 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 
 > 只使用 rockcity MCP。先调用 city_start，确认城市和模式。读 city_health，找出最需要改善的公共服务。用 city_coverage 定位住宅覆盖缺口，对照地图提出两个候选方案，说明费用、受益范围和风险。暂时不施工。
 
-覆盖按住宅栋数统计，不代表实际居民人数、步行时间或入学资格。道路和设施推荐采用有限候选采样。游戏负责最终施工检查。开发版尚未对外发布。
+覆盖按住宅栋数统计，不代表实际居民人数、步行时间或入学资格。道路和设施推荐采用有限候选采样。游戏负责最终施工检查。

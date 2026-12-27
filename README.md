@@ -8,21 +8,23 @@
 
 [What the numbers hide](docs/field-report.md) · A transfer reduced landfill inventory while more buildings went without collection. The report includes the sampling method and the limits of this single playthrough.
 
-**1.4.0-rc.3 · Bridge 4.6 · Private source candidate.** License selection is pending. No game files, saves, model or Python runtime are bundled.
+[**Download v1.4.0**](https://github.com/feiguang50-hub/rock-city-mcp/releases/tag/v1.4.0) · Bridge 4.6 · [MIT](LICENSE) · [Report a bug](https://github.com/feiguang50-hub/rock-city-mcp/issues/new/choose)
+
+Rock City MCP is an independent community project. The MIT license covers the project's own code and documentation. The game and third-party dependencies retain their own terms. No game files, saves, model or Python runtime are bundled.
 
 ## Try the bus challenge
 
-**No installation** · Download [Route Lab](docs/route-lab.html) and open it in a browser. Switch between today, A and B. Each route has three stops. Which one reaches more homes, and which building loses service if you switch? This is a self-contained replay of synthetic MCP results.
+**No installation** · Download [Route Lab](https://github.com/feiguang50-hub/rock-city-mcp/releases/download/v1.4.0/route-lab.html) and open it in a browser. Switch between today, A and B. Each route has three stops. Which one reaches more homes, and which building loses service if you switch? This is a self-contained replay of synthetic MCP results.
 
 **Run the server** · No game or AI account required.
 
-From this checkout with [uv](https://docs.astral.sh/uv/) installed, run
+With [uv](https://docs.astral.sh/uv/) and Git installed, run the tagged version from any directory
 
 ~~~sh
-uvx --python 3.13 --from . rock-city-mcp --tutorial
+uvx --python 3.13 --from git+https://github.com/feiguang50-hub/rock-city-mcp.git@v1.4.0 rock-city-mcp --tutorial
 ~~~
 
-To connect an AI client, use [the uvx configuration](docs/setup.md#start-with-uvx) with an absolute checkout path and `--demo`. Use `--tutorial` only for the terminal tour.
+From an extracted source ZIP, replace the Git URL with a dot and run in the project root. To connect an AI client, use [the uvx configuration](docs/setup.md#start-with-uvx) with an absolute checkout path and `--demo`. Use `--tutorial` only for the terminal tour.
 
 A local client starts the server and exercises **10 read-only tools** against a synthetic town. No API key or game install is needed. The first run downloads dependencies. The example uses the same planners as a live city.
 

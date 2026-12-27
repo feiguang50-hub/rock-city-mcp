@@ -4,11 +4,12 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rock-city-mcp"
-version = "1.4.0rc3"
+version = "1.4.0"
 description = "Local MCP server for planning and managing Cities: Skylines 1 cities"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
-classifiers = ["Private :: Do Not Upload"]
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "mcp==1.30.0",
     "pillow==13.0.0",

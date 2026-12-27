@@ -20,6 +20,8 @@ def inspect_wheel(wheel):
     assert set(metadata["dependencies"]) <= set(requirements)
     with zipfile.ZipFile(wheel) as archive:
         assert archive.testzip() is None
+        licenses = [name for name in archive.namelist() if name.endswith(".dist-info/licenses/LICENSE")]
+        assert len(licenses) == 1 and archive.read(licenses[0]) == (base / "LICENSE").read_bytes()
         for path in archive.namelist():
             if ".dist-info/" in path:
                 continue
