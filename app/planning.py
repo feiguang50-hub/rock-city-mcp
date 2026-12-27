@@ -31,8 +31,17 @@ def survey(read, rows, column):
                 yield row
 
 
+def warning_counts(rows):
+    """Bridge flags can combine several problems on one building."""
+    counts = Counter()
+    for row in rows:
+        flags = dict.fromkeys(p for field in row[4:] for p in field.split(", ") if p != "None")
+        counts.update(flags.keys())
+    return counts
+
+
 def health(snapshot, services):
-    counts = Counter(p for v in snapshot["warnings"] for p in v[4:] if p != "None")
+    counts = warning_counts(snapshot["warnings"])
     status = {
         k: snapshot[k]
         for k in (

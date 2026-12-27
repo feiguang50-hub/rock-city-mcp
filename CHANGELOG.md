@@ -1,6 +1,12 @@
 # Changes
 
-## Unreleased · 1.5.0.dev4
+## Unreleased · 1.5.0.dev5
+
+- Inspect individual landfills in city_dispatch. Track collection warnings by building with city_watch using report="waste" and wait=true.
+- Changed default for city_waste_cycle. A newly started transfer now returns to collection after a verified, unforced stop. Set keep_emptying=true to supervise a longer transfer. A sample with four or more garbage warnings can end a transfer early. Recheck state after interruptions.
+- Split combined building flags in health summaries. Show warnings on abandoned buildings separately from rebuild quotes.
+
+## 1.5.0.dev4
 
 - Compare proposed bus loops on paused streets. Check detours, transfer opportunities and the longest walk between stops before quoting a route.
 - Separate same-line losses from all-bus losses when reviewing a stop move.

@@ -66,6 +66,14 @@ class Plans(unittest.TestCase):
         w["sites"] = w["sites"][1:]
         self.assertIsNone(metro.dispatch(w, 0)["action"])
 
+    def test_problem_counts_split_combined_flags_once_per_building(self):
+        rows = [
+            [12, "Home", [10, 20], "Active", "Garbage, MajorProblem", "Garbage"],
+            [13, "Factory", [40, 50], "Active", "None", "Garbage"],
+            [14, "Outlet", [60, 70], "Active", "None", "None"],
+        ]
+        self.assertEqual(p.warning_counts(rows), {"Garbage": 2, "MajorProblem": 1})
+
     def test_boundaries(self):
         tiles = [[12, 1, False, 0, [0, 0]], [17, 2, False, 0, [0, 1920]]]
         roads = [[1, 2, 3, [0, 880], [0, 976], 25, 96], [4, 5, 6, [0, 1400], [0, 1500], 80, 100]]

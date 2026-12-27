@@ -116,7 +116,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.5.0.dev4",
+        package="1.5.0.dev5",
         bridge="4.7",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),
@@ -426,19 +426,33 @@ def city_dispatch(session: str) -> dict:
     """Read garbage buffers and affected buildings. New transfers wait for zero collection warnings. Pass action to city_emptying in play, watch 20-40s then reassess. Transfers can change destination. No vehicle routing override."""
     with control:
         read = assistants.reader(session)
-        rows = read("utilities")["sites_and_alerts"]
-        return metro.dispatch(read("waste"), sum(any("Garbage" in p for p in row[4:]) for row in rows))
+        sites = metro.garbage_sites(read("utilities"))
+        report = metro.dispatch(read("waste"), len(sites))
+        report["alert_examples"] = [
+            dict(building=i, point=list(point)) for i, _, point in sorted(sites)[:6]
+        ]
+        return report
 
 
 @expose
 def city_repairs(session: str) -> dict:
-    """Paused inspection of collapsed structures. Only unblocked poles and single player facilities have native in-place quotes. Check grid links separately."""
+    """Paused. items contains collapsed structures. Only unblocked poles and single public facilities have quotes. abandoned_alerts covers abandoned buildings with reported problems, for diagnosis only."""
     with control:
         read = assistants.reader(session)
         st = read("state")
         if not st["paused"] or st["forced"]:
             raise ValueError("Pause first")
-        return dict(frame=st["frame"], items=read("repairs")["items"])
+        items = read("repairs")["items"]
+        alerts = read("utilities")["sites_and_alerts"]
+        abandoned = [
+            dict(building=row[0], name=row[1], point=row[2], problems=list(planning.warning_counts([row])))
+            for row in alerts if "Abandoned" in row[3].split(", ") and row[4:] != ["None", "None"]
+        ]
+        planning.verify_frame(read, st["frame"])
+        return dict(
+            frame=st["frame"], items=items,
+            abandoned_alerts=dict(count=len(abandoned), examples=abandoned[:6]),
+        )
 
 
 @expose
@@ -535,20 +549,37 @@ def city_watch(
     milestones: bool = False,
     startup: bool = False,
     wait: bool = False,
-    report: Literal["full", "pulse", "plan"] = "full",
+    report: Literal["full", "pulse", "plan", "waste"] = "full",
+    garbage_limit: int = 0,
 ) -> dict:
-    """Run with guards. Default returns immediately. With wait=true, pulse returns compact status and plan samples traffic every ~2s plus tree and park proposals. Dense means >=70 in at least 2/3 of snapshots. On 4.7 motion separates stopped buses from clusters of stationary vehicles. Neither proves delay. wait=true for <=30s polls locally and returns status plus health. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused. startup=true only under 500 residents with positive reserve and <=30s: tolerate operating loss and allow up to 8s for zero capacities to initialize."""
+    """Run with guards. Default returns immediately. With wait=true, pulse returns compact status, waste tracks garbage by building (positive garbage_limit pauses on a sampled count, without changing transfers), and plan samples traffic every ~2s plus tree and park proposals. Dense means >=70 in at least 2/3 of snapshots. On 4.7 motion separates stopped buses from clusters of stationary vehicles. Neither proves delay. wait=true for <=30s polls locally and returns status plus health. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused. startup=true only under 500 residents with positive reserve and <=30s: tolerate operating loss and allow up to 8s for zero capacities to initialize."""
     with control:
         if not wait and report != "full":
             raise ValueError("Set wait=true for a report")
+        if garbage_limit < 0 or (garbage_limit and report != "waste"):
+            raise ValueError("A positive garbage_limit requires a waste report")
         read = assistants.reader(session)
         history = []
         if wait and seconds > 30:
             raise ValueError("Use at most 30s with wait=true")
-        if report == "plan":
-            observations = {}
-            source = "motion" if review.supports_motion(read("state")) else "summary"
-            review.collect(read(source), history, observations)
+        observations, warnings = {}, {}
+        source = "summary"
+        if report == "plan" and review.supports_motion(read("state")):
+            source = "motion"
+
+        def sample():
+            snap = read(source)
+            if report == "plan":
+                review.collect(snap, history, observations)
+            else:
+                warnings[snap["state"]["frame"]] = metro.garbage_sites(snap["alerts"])
+            return snap
+
+        stopped_for_garbage = False
+        if report in ("plan", "waste"):
+            initial = sample()["state"]
+            if garbage_limit and len(warnings[initial["frame"]]) >= garbage_limit:
+                raise ValueError("Garbage limit already reached. Inspect city_dispatch before advancing.")
         result = background.watch(
             session, seconds, speed, goal, min_flow, max_load, reserve_cents, milestones, startup
         )
@@ -558,10 +589,15 @@ def city_watch(
         next_sample = time.monotonic() + 1.8
         while not result["paused"] and time.monotonic() < end:
             time.sleep(min(1, seconds))
-            if report == "plan" and time.monotonic() >= next_sample:
-                snap = read(source)
-                result = snap["state"]
-                review.collect(snap, history, observations)
+            if report in ("plan", "waste") and time.monotonic() >= next_sample:
+                result = sample()["state"]
+                if (
+                    garbage_limit and not result["paused"] and result["run_status"] == "running"
+                    and len(warnings[result["frame"]]) >= garbage_limit
+                ):
+                    result = city_pause(session, True)
+                    stopped_for_garbage = True
+                    break
                 next_sample = time.monotonic() + 1.8
             else:
                 result = request("state", expected=session)
@@ -570,7 +606,18 @@ def city_watch(
             if not verified:
                 return dict(stop_verified=False, state=result)
             try:
-                report_data = review.plan(read, history, observations) if report == "plan" else review.pulse(read)
+                if report == "waste":
+                    snap = sample()
+                    if not snap["state"]["paused"] or snap["state"]["frame"] != result["frame"]:
+                        return dict(stop_verified=False, state=snap["state"])
+                    report_data = review.pulse(read, snap)
+                    report_data["collection"] = metro.collection_report(warnings)
+                    if stopped_for_garbage:
+                        report_data["collection"]["stop_at"] = garbage_limit
+                elif report == "plan":
+                    report_data = review.plan(read, history, observations)
+                else:
+                    report_data = review.pulse(read)
             except Exception as exc:
                 return dict(
                     stop_verified=True,
@@ -588,9 +635,10 @@ def city_watch(
 
 @expose
 def city_waste_cycle(
-    session: str, seconds: int = 20, goal: int = 0, min_flow: int = 83, max_load: int = 95
+    session: str, seconds: int = 20, goal: int = 0, min_flow: int = 83, max_load: int = 95,
+    keep_emptying: bool = False,
 ) -> dict:
-    """Play only. Paused. Apply one dispatch recommendation then advance 5-30s at speed 3. Stop a transfer if collection needs it. Inspect action and stop before repeating. A transfer may remain active."""
+    """Play only. Paused. Follow one dispatch decision for up to 5-30s at speed 3. Pause early if a transfer sample reaches four garbage alerts. Restore transfers started here after a verified stop unless keep_emptying=true. Pre-existing transfers follow safety checks. Check after.landfills before saving. On interruption inspect city_state and city_waste, never replay."""
     if not 5 <= seconds <= 30 or goal < 0 or not 0 <= min_flow <= 100 or not 1 <= max_load <= 100:
         raise ValueError("Invalid time or guards")
     with control:
@@ -599,17 +647,27 @@ def city_waste_cycle(
             raise ValueError("Need a paused city below goal")
         before = city_dispatch(session)
         edit = before["action"]
-        if edit:
-            city_emptying(session, **edit)
-        result = city_watch(session, seconds, 3, goal, min_flow, max_load, wait=True, report="pulse")
-        if not result.get("stop_verified"):
-            return dict(before=before, watch=result)
-        after = city_dispatch(session)
-        stop = after["action"]
-        restored = None
-        if stop and not stop["enabled"] and not result.get("report", {}).get("forced", True):
-            restored = city_emptying(session, **stop)
-        return dict(before=before, watch=result, after=after, restored=restored)
+        changed = city_emptying(session, **edit) if edit else None
+        started = changed and changed["changed"] and edit["enabled"]
+        draining = edit["enabled"] if edit else any(v["emptying"] for v in before["landfills"])
+        result = city_watch(
+            session, seconds, 3, goal, min_flow, max_load, wait=True, report="waste",
+            garbage_limit=metro.RESTORE_AT if draining else 0,
+        )
+        report = dict(before=before, applied=changed, watch=result, restored=None)
+        end = result.get("report", result.get("state", {}))
+        if not result.get("stop_verified") or end.get("forced", True):
+            report["next"] = "Inspect city_state and city_waste. Transfer may still be active. Do not replay."
+            return report
+        interrupted = end.get("collection", {}).get("stop_at")
+        if started and (not keep_emptying or interrupted):
+            report["restored"] = city_emptying(session, **dict(edit, enabled=False))
+        report["after"] = city_dispatch(session)
+        stop = report["after"]["action"]
+        if not report["restored"] and stop and not stop["enabled"]:
+            report["restored"] = city_emptying(session, **stop)
+            report["after"] = city_dispatch(session)
+        return report
 
 
 @expose

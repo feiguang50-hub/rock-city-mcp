@@ -72,6 +72,112 @@ class Review(unittest.TestCase):
             self.assertEqual(commands, ["state", expected])
             self.assertEqual(bool(plan.call_args.args[2]), revision == 7)
 
+    def test_waste_watch_uses_distinct_frames_and_rechecks_pause(self):
+        def summary(frame, sites):
+            return dict(state=dict(frame=frame, paused=True), alerts=dict(sites_and_alerts=sites))
+
+        initial = [[1, "A", [2, 8], "Active", "Garbage", "None"],
+                   [2, "B", [3, 8], "Active", "None", "Garbage, Crime"]]
+        final = [initial[0], [2, "B", [9, 9], "Active", "Garbage", "None"],
+                 [3, "Water", [1, 2], "Active", "None", "None"]]
+        frames = iter([summary(1, initial), summary(2, final)])
+        with patch.object(server.assistants, "reader", return_value=lambda cmd: next(frames)), patch.object(
+            server.background, "watch", return_value=dict(paused=True, frame=2, run_status="elapsed")
+        ), patch.object(review, "pulse", return_value={}):
+            result = server.city_watch("x", seconds=1, wait=True, report="waste")
+        collection = result["report"]["collection"]
+        self.assertEqual(collection["samples"], 2)
+        self.assertEqual(collection["all_samples"], 1)
+        self.assertEqual(collection["appeared"], 1)
+        self.assertEqual(collection["no_longer_seen"], 1)
+        self.assertEqual(collection["examples"][0]["consecutive_at_end"], 2)
+        self.assertIsNone(server.metro.collection_report({1: set()})["all_samples"])
+        self.assertRaises(ValueError, server.city_watch, "x", report="waste")
+        frames = iter([summary(1, []), summary(3, [])])
+        with patch.object(server.assistants, "reader", return_value=lambda cmd: next(frames)), patch.object(
+            server.background, "watch", return_value=dict(paused=True, frame=2, run_status="elapsed")
+        ):
+            self.assertFalse(server.city_watch("x", seconds=1, wait=True, report="waste")["stop_verified"])
+
+    def test_waste_watch_pauses_during_transfer(self):
+        initial = dict(frame=1, paused=True)
+        active = dict(frame=2, paused=False, run_status="running")
+        stopped = dict(frame=3, paused=True, run_status="manual")
+        warnings = [[i, "Home", [i, 0], "Active", "Garbage", "None"] for i in range(4)]
+        frames = iter([
+            dict(state=initial, alerts=dict(sites_and_alerts=[])),
+            dict(state=active, alerts=dict(sites_and_alerts=warnings)),
+            dict(state=stopped, alerts=dict(sites_and_alerts=warnings)),
+        ])
+        with patch.object(server.assistants, "reader", return_value=lambda cmd: next(frames)), patch.object(
+            server.background, "watch", return_value=active
+        ), patch.object(server, "city_pause", return_value=stopped) as pause, patch.object(
+            server.time, "monotonic", side_effect=[0, 0, 1, 2]
+        ), patch.object(server.time, "sleep"), patch.object(review, "pulse", return_value={}):
+            result = server.city_watch("x", seconds=25, wait=True, report="waste", garbage_limit=4)
+        pause.assert_called_once_with("x", True)
+        self.assertTrue(result["stop_verified"])
+        self.assertEqual(result["report"]["collection"]["stop_at"], 4)
+        self.assertEqual(result["report"]["collection"]["peak"], 4)
+        self.assertRaises(ValueError, server.city_watch, "x", wait=True, report="pulse", garbage_limit=4)
+
+    def test_waste_cycle_restores_only_its_transfer_by_default(self):
+        edit = dict(building=82, build=17, enabled=True)
+        for keep, verified, changed, limit, expected in [
+            (False, True, True, 0, 2), (False, False, True, 0, 1),
+            (True, True, True, 0, 1), (False, True, False, 0, 1),
+            (True, True, True, 4, 2),
+        ]:
+            decision = [dict(action=edit), dict(action=None)]
+            with patch.object(server.assistants, "reader", return_value=lambda cmd: dict(paused=True, forced=False)), patch.object(
+                server, "city_dispatch", side_effect=decision
+            ), patch.object(server, "city_emptying", return_value=dict(changed=changed)) as apply, patch.object(
+                server, "city_watch", return_value=dict(
+                    stop_verified=verified, report=dict(forced=False, collection=dict(stop_at=limit))
+                )
+            ) as watch:
+                result = server.city_waste_cycle("x", keep_emptying=keep)
+                self.assertEqual(apply.call_count, expected)
+                self.assertEqual(watch.call_count, 1)
+                self.assertEqual("after" in result, verified)
+                if expected == 2:
+                    apply.assert_called_with("x", building=82, build=17, enabled=False)
+
+    def test_active_transfer_stops_for_existing_warnings(self):
+        off = dict(building=82, build=17, enabled=False)
+        before = dict(action=None, landfills=[dict(emptying=True)])
+        safety = dict(action=off)
+        final = dict(action=None, landfills=[dict(emptying=False)])
+        with patch.object(server.assistants, "reader", return_value=lambda cmd: dict(paused=True, forced=False)), patch.object(
+            server, "city_dispatch", side_effect=[before, safety, final]
+        ), patch.object(server, "city_emptying", return_value=dict(changed=True)) as apply, patch.object(
+            server, "city_watch", return_value=dict(stop_verified=True, report=dict(forced=False))
+        ) as watch:
+            result = server.city_waste_cycle("x", keep_emptying=True)
+            self.assertEqual(watch.call_args.kwargs["garbage_limit"], 4)
+            self.assertEqual(result["after"], final)
+            apply.assert_called_once_with("x", **off)
+
+    def test_abandoned_warning_is_not_a_rebuild_quote(self):
+        shop = [17, "Shop", [2, 3], "Completed, Abandoned", "NoCustomers, FatalProblem", "None"]
+        rows = [shop, [18, "Shop", [4, 5], "Completed", "NoCustomers", "None"]]
+
+        def read(cmd):
+            if cmd == "state":
+                return dict(paused=True, forced=False, frame=next(frames))
+            return {"repairs": dict(items=[]), "utilities": dict(sites_and_alerts=rows)}[cmd]
+
+        with patch.object(server.assistants, "reader", return_value=read):
+            frames = iter([4, 4])
+            report = server.city_repairs("x")
+            self.assertEqual(report["items"], [])
+            self.assertEqual(report["abandoned_alerts"]["count"], 1)
+            example = report["abandoned_alerts"]["examples"][0]
+            self.assertEqual(example["problems"], ["NoCustomers", "FatalProblem"])
+            self.assertNotIn("cost_cents", example)
+            frames = iter([4, 5])
+            self.assertRaises(ValueError, server.city_repairs, "x")
+
     def test_repeat_frame(self):
         self.assertFalse(self.stats(self.history(100) * 5)["upgrades"])
 

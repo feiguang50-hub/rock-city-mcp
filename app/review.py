@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from math import dist
 from statistics import mean
-from planning import is_park, bus_points, chunks, survey
+from planning import is_park, bus_points, chunks, survey, warning_counts
 from access import Streets, live_edges
 
 TREES = "Basic Road Decoration Trees"
@@ -384,9 +384,7 @@ def pulse(read, snap=None):
     for name in ("power", "water", "sewage"):
         used, capacity = state[name + "_raw"]
         loads[name] = round(100 * used / capacity, 1) if capacity else None
-    problems = Counter(
-        problem for r in snap["alerts"]["sites_and_alerts"] for problem in r[4:] if problem != "None"
-    )
+    problems = warning_counts(snap["alerts"]["sites_and_alerts"])
     return dict(
         frame=state["frame"],
         paused=state["paused"],

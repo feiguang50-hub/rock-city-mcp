@@ -40,8 +40,9 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 ## 1.4 跨区经营
 
 - 暂停后用 city_expansion 查看各区住宅、就业建筑、公交和公园覆盖、跨界道路及可买地块。只查已购区用 compare=false。用 city_map 的 region 图层查看跨区路段密度和服务分布。新地块采样按 240 米间距估算，不能保证地块可建。购买后重新询价。
-- city_dispatch 提供收运或转运建议。主分支在收运告警清零后才建议开启新转运。游玩模式下 city_waste_cycle 能执行一次调度，再推进 5 至 30 秒并复查。转运可能持续到下轮，结束前检查 city_waste 的 emptying。保留至少一座填埋场收运。游戏自行分派车辆。
-- city_repairs 返回受损建筑、阻塞原因和原地重建价格。先另存，用原值向 city_repair 提交 building、build、cost_cents 和 frame。仅支持电杆和满足重建条件的单体公共设施。维修后检查管网、电网和实际运营。断线要单独重接。
+- 用 city_dispatch 逐座查看填埋场库存和出车数。主分支的 city_waste_cycle 仅在没有收运告警时建议新转运。推进 5 至 30 秒并确认正常暂停后，默认让本次开启转运的填埋场恢复收运。转运期间约每两秒抽查一次，同时有 4 栋楼报警就请求提前暂停。需要持续转运时再传 keep_emptying=true。v1.4.0 可能保持转运状态。中断后用 city_state 和 city_waste 检查实际状态。
+- 主分支支持 `city_watch(wait=true, report="waste", seconds=20)`，只推进观察，不下转运命令。看 collection 里的 peak、end 和逐栋记录。实测有两家工厂各有三次采样报警，首尾两次读数却都是零。
+- city_repairs 的 items 列出倒塌建筑、阻塞原因和原地重建价格。主分支另列 abandoned_alerts，只包含仍有告警的废弃建筑。它们没有维修报价。先另存，用原值向 city_repair 提交 building、build、cost_cents 和 frame。仅支持电杆和满足重建条件的单体公共设施。维修后检查管网、电网和实际运营。断线要单独重接。
 
 ## 长期规划
 

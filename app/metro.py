@@ -99,6 +99,45 @@ def expansion(read, compare=True):
     )
 
 
+def garbage_sites(alerts):
+    # A rebuilt lot or a reused id should not inherit the old warning.
+    return {
+        (i, name, tuple(point))
+        for i, name, point, _, *problems in alerts["sites_and_alerts"]
+        if any("Garbage" in p for p in problems)
+    }
+
+
+def collection_report(samples):
+    """One entry per distinct simulation frame in observation order."""
+    frames = list(samples.values())
+    first, last = frames[0], frames[-1]
+    seen = set().union(*frames)
+    rows = []
+    for site in seen:
+        hits = sum(site in frame for frame in frames)
+        streak = 0
+        for frame in reversed(frames):
+            if site not in frame:
+                break
+            streak += 1
+        rows.append((streak, hits, site))
+    rows.sort(reverse=True)
+    return dict(
+        samples=len(frames), start=len(first), peak=max(map(len, frames)), end=len(last),
+        appeared=len(seen - first), no_longer_seen=len(seen - last),
+        all_samples=len(set.intersection(*frames)) if len(frames) >= 2 else None,
+        examples=[
+            dict(building=i, point=list(point), hits=hits, consecutive_at_end=streak)
+            for streak, hits, (i, _, point) in rows[:6]
+        ],
+        method="Distinct sampled frames. A disappearing warning does not verify pickup.",
+    )
+
+
+RESTORE_AT = 4
+
+
 def dispatch(waste, alerts):
     sites = [v for v in waste["sites"] if v["active"]]
     plants = [v for v in sites if v["processing"]]
@@ -115,7 +154,7 @@ def dispatch(waste, alerts):
         if (
             len(draining) > 1
             or len(fills) < 2
-            or alerts >= 4
+            or alerts >= RESTORE_AT
             or free < 60000
             or ratio(site) <= 0.70
             or any(ratio(v) >= 0.98 for v in fills if not v["emptying"])
@@ -138,6 +177,11 @@ def dispatch(waste, alerts):
     )
     return dict(
         landfill_pct=round(100 * used / storage, 1) if storage else None,
+        landfills=[
+            dict(building=v["id"], stored=v["stored"], pct=round(100 * ratio(v), 1),
+                 trucks=v["vehicles"], emptying=v["emptying"])
+            for v in sorted(fills, key=ratio, reverse=True)
+        ],
         stored=used,
         plant_free=free,
         alerts=alerts,

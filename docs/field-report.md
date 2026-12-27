@@ -96,3 +96,18 @@ The school loop had no such gaps. It passed near two other lines. Before dispatc
 The game reported no failed paths. Even the most distant two stops were only an estimated 394 m apart on foot, compared with 939–3,429 m on the other five lines. Walking may be competitive. The last reading was eight, compared with 44–202 on the established lines. The new line had less time to accumulate passengers. We kept the experiment separate. The six samples show neither a long-term ridership trend nor a traffic benefit.
 
 To check your own routes, pause and call `city_bus_status` with the session and a list of line numbers. For a closer look, pass one number. Each leg follows the shortest undirected street path between consecutive stops, including the return to the first. The tool flags legs more than twice as long as the straight distance with at least 250 m of extra travel. The estimate excludes free-standing footpaths, turn rules and actual vehicle routes.
+
+## Tracking garbage warnings
+
+At 21,406 residents two active landfills were 95.0% and 78.9% full. We ran two supervised transfers on a copy with Bridge 4.6. We checked both emptying flags after each transfer and sampled garbage warnings roughly every two seconds.
+
+| Trial | Fuller site before → after | Warnings at start → peak → end | Follow-up with both sites collecting |
+|---|---|---|---|
+| 18 seconds | 95.0% → 91.0% | 0 → 0 → 0 | 0 → 1 → 0 in 18 seconds |
+| 25 seconds | 91.5% → 88.0% | 0 → 6 → 6 | 6 → 6 → 0 in 24 seconds |
+
+In the first follow-up, two factories each appeared in three samples. They never appeared together. In the second follow-up, one more building reported a problem before the count returned to zero. Disappearing warnings alone cannot identify a pickup or the responsible truck.
+
+The second transfer exposed a delay in checking the stop condition. Both trials preceded the early pause change. On main, a transfer now requests a pause when a sample contains at least four affected buildings. In a separate observation without a transfer we set `garbage_limit=1`. The game paused early at one warning and returned to its original speed. We tested the four-building trigger with simulated data. Polling can miss events between samples.
+
+At a later checkpoint with 22,164 residents, one residential building reported garbage again. Both sites were collecting and their loads were 89.5% and 82.2%. The short-term storage drop did not prevent later service problems.

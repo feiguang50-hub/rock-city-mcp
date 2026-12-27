@@ -8,6 +8,8 @@ In a [playthrough from 15,039 to 20,196 residents](docs/field-report.md), the ci
 
 Start in **observe** on an existing city. Back up your save before enabling edits. The source release includes the Mod source. You supply the game, its assemblies and the MCP client.
 
+On main, `city_dispatch` shows each landfill separately. To check whether a warning stays on the same building, use `city_watch(wait=true, report="waste", seconds=20)` in play or focus mode. [Two factories reported problems](docs/field-report.md#tracking-garbage-warnings) during one test even though the first and last checks were clear.
+
 ## Connect your own city
 
 Live play requires Windows x64, 64-bit Python 3.13, a local installation of the original Cities: Skylines, the Windows .NET Framework compiler and an MCP client with local stdio support. Use PowerShell in a writable checkout. Substitute your game folder.
