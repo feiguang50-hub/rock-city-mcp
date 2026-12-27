@@ -1,8 +1,10 @@
-"""Check two real MCP stdio processes. No simulation commands."""
+"""Verify generated settings and MCP handshakes. No simulation commands."""
 
 import logging
-import asyncio, json, os, sys, tomllib
-from pathlib import Path
+import asyncio
+import json
+import os
+import tomllib
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from configure import base, config
@@ -10,8 +12,10 @@ from configure import base, config
 
 async def check(mode, local=None):
     folder = base / "config"
-    entry = json.loads((folder / (mode + ".json")).read_text(encoding="utf-8"))["mcpServers"]["rockcity"]
-    assert entry == config(mode), "Move detected. Run setup.cmd again."
+    entry = json.loads((folder / (mode + ".json")).read_text(encoding="utf-8"))["mcpServers"][
+        "rockcity"
+    ]
+    assert entry == config(mode), "Move detected. Regenerate the config snippets."
     toml = tomllib.loads((folder / (mode + ".toml")).read_text(encoding="utf-8"))["mcp_servers"][
         "rockcity"
     ]
@@ -25,6 +29,8 @@ async def check(mode, local=None):
         info = await client.initialize()
         assert "city_start" in info.instructions
         tools = {t.name: t for t in (await client.list_tools()).tools}
+        if mode == "demo":
+            return await check_demo(client, tools)
         assert len(tools) == {"observe": 37, "play": 63, "focus": 22}[mode]
         size = len(
             json.dumps(
@@ -40,7 +46,12 @@ async def check(mode, local=None):
         assert ("city_repair" in tools) == (mode != "observe")
         assert ("city_waste_cycle" in tools) == (mode == "play")
         if mode != "focus":
-            assert {"city_health", "city_bus_plan", "city_shortcuts", "city_corridors"} <= tools.keys()
+            assert {
+                "city_health",
+                "city_bus_plan",
+                "city_shortcuts",
+                "city_corridors",
+            } <= tools.keys()
         assert "city_state" in tools and "city_start" in tools
         if mode == "observe":
             assert all(t.annotations.readOnlyHint for t in tools.values())
@@ -73,8 +84,54 @@ async def check(mode, local=None):
         return result
 
 
+async def check_demo(client, tools, verbose=False):
+    assert len(tools) == 10 and all(t.annotations.readOnlyHint for t in tools.values())
+    assert "city_pause" not in tools
+    guide = await client.read_resource("rockcity://guide")
+    assert "synthetic" in guide.contents[0].text
+    assert (await client.get_prompt("play_city", {"goal": "Try planning"})).messages
+    sid = None
+
+    async def call(name, **params):
+        if sid and name != "state":
+            params["session"] = sid
+        response = await client.call_tool("city_" + name, params)
+        assert not response.isError, response
+        result = json.loads(response.content[0].text)
+        if verbose:
+            print(f"  city_{name:<14} OK")
+        return result
+
+    start = await call("start")
+    assert start["mode"] == "demo" and start["ready"] and start["synthetic"]
+    sid = start["session"]
+    assert (await call("state"))["city"] == "Sandbox"
+    assert (await call("review", detail="plan"))["homes"] == 1
+    assert (await call("health"))["loads"]["water_raw"]["percent"] is None
+    current = await call("coverage")
+    assert current["covered"] == 0
+    plan = await call("bus_plan", points=[[0, 0], [100, 0], [100, 100]], radius=40)
+    assert plan["projected"]["covered"] == 1
+    status = await call("bus_status", point=[0, 0])
+    assert not status["lines_unlocked"] and status["depot_buildable"]
+    assert (await call("greenways", center=[0, 0]))["target"] == 91
+    assert (await call("corridors"))["corridors"][0]["size"] == 3
+    assert (await call("site_plan", asset=9, point=[0, 0]))["candidates"]
+    if verbose:
+        print(f"\n{start['state']['city']} | {start['state']['population']} residents")
+        print(
+            f"  Homes near bus stops     {current['covered']} now, {plan['projected']['covered']} projected"
+        )
+        print(f"  Proposed stops           {len(plan['stops'])}")
+        print(f"  Depot buildable          {status['depot_buildable']}")
+        print(f"  Bus lines unlocked       {status['lines_unlocked']}")
+        print("\nKeep the route on paper. Recheck the line milestone before spending.")
+    print("demo | 10 tools OK | bus coverage 0 -> 1 home projected | lines locked")
+    return start
+
+
 async def main():
-    for mode in ("observe", "play", "focus"):
+    for mode in ("demo", "observe", "play", "focus"):
         await asyncio.wait_for(check(mode), 60)
 
 

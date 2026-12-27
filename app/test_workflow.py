@@ -6,88 +6,15 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from configure import config
 
-SID = "e" * 32
-points = [[0, 0], [100, 0], [100, 100]]
+from demo_city import DemoCity, SID, points
 
 
-class Fixture:
+class Fixture(DemoCity):
     def __init__(self):
-        self.homes = [[1, "Test", [100, 100], 2, 2, 0, "Residential"]]
-        self.lines = []
-        self.cash = 90000
+        super().__init__()
         self.edits = []
-        self.roads = [
-            [j + 1, j + 1, (j + 1) % 3 + 1, p, q, 80, 100]
-            for j, (p, q) in enumerate(zip(points, points[1:] + points[:1]))
-        ]
 
     def reply(self, cmd, *args):
-        state = dict(
-            version=4,
-            revision=6,
-            session=SID,
-            city="Sandbox",
-            frame=42,
-            paused=True,
-            forced=False,
-            date="2025-01-01",
-            population=3,
-            run_status="idle",
-            traffic_flow=93,
-            cash_cents=self.cash,
-            delta_cents=0,
-            demand_rcw=[5, 1, 1],
-            power_raw=[1, 2],
-            water_raw=[0, 0],
-            sewage_raw=[1, 3],
-        )
-        if cmd == "state":
-            return state
-        if cmd == "summary":
-            return dict(
-                state=state,
-                traffic=dict(segments=self.roads),
-                alerts=dict(sites_and_alerts=[]),
-                finance=dict(budgets=[]),
-                transit=dict(lines=self.lines),
-            )
-        if cmd == "services":
-            return dict(
-                bus_unlocked=False,
-                bus_depots=[],
-                catalog=[
-                    [9, "Regular Park", "ParkAI", 4, 4, 500, 21, True],
-                    [88, "Bus Depot", "DepotAI", 6, 6, 2000, 10, True],
-                ],
-                facilities=[],
-                crime=0,
-                happiness=70,
-                workers=[1, 2, 3],
-                garbage=[0, 2, 1, 1],
-                primary=[1, 4],
-                secondary=[2, 5],
-                sick=0,
-            )
-        if cmd == "footprints":
-            return dict(buildings=self.homes)
-        if cmd == "roads":
-            return dict(segments=self.roads)
-        if cmd == "roadtypes":
-            return dict(types=[[91, "Basic Road Decoration Trees", 16, 1, 1, True]])
-        if cmd == "roadinfo":
-            return dict(
-                roads=[[int(i), "Basic Road", "Created", [1, 0], [-1, 0], [50, 0], 80] for i in args]
-            )
-        if cmd == "lines":
-            return dict(lines=self.lines)
-        if cmd == "busstops":
-            return dict(candidates=[[i + 1, p, p] for i, p in enumerate(points)])
-        if cmd == "blocks":
-            return dict(blocks=[[8, 1, [0, 0], 7, "0001"]])
-        if cmd == "sites":
-            return dict(sites=[[8, 1, 1, [0, 0], 0]])
-        if cmd == "survey":
-            return dict(points=[[[0, 0], 3, True, True, True, True, 0]])
         if cmd == "roadpreview":
             i = int(args[0])
             self.last = i
@@ -106,7 +33,7 @@ class Fixture:
             self.edits.append(self.last)
             self.cash -= 200
             return dict(applied=True, cash_change_cents=-200, result_segment=self.last + 10)
-        raise AssertionError(cmd)
+        return super().reply(cmd, *args)
 
 
 async def peer(root, fixture):

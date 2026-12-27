@@ -17,7 +17,12 @@ from mcp.types import ToolAnnotations
 import city
 
 ROOT = Path(__file__).resolve().parent.parent
-READ_ONLY = "--play" not in sys.argv
+DEMO = "--demo" in sys.argv
+DEMO_TOOLS = {
+    "city_start", "city_state", "city_review", "city_health", "city_coverage",
+    "city_bus_plan", "city_bus_status", "city_greenways", "city_corridors", "city_site_plan",
+}
+READ_ONLY = DEMO or "--play" not in sys.argv
 READS = set(
     """city_expansion city_dispatch city_repairs city_review city_road_types city_map city_nearby city_start city_state city_overview city_roads city_blocks city_buildings
 city_survey city_utilities city_services city_sites city_road_info city_save_status
@@ -31,7 +36,14 @@ FOCUS_TOOLS = set(
 city_road_info city_road_types city_road_batch_preview city_road_batch_apply city_save_as city_save_status
 city_service_preview city_build_apply city_bus_status city_coverage""".split()
 )
-if FOCUS:
+if DEMO:
+    city.enable_demo()
+    MODE = "demo"
+    GUIDE = """Read-only synthetic city. Call city_start and pass its session to city_review and city_coverage.
+Compare city_bus_plan(points=[[0,0],[100,0],[100,100]], radius=40) with existing coverage.
+Check city_bus_status before recommending construction. A planned stop is not a working line.
+Use city_corridors and city_greenways(center=[0,0]) to discuss street improvements."""
+elif FOCUS:
     GUIDE = """Call city_start, verify city and pause. Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts. Evaluate crossings via city_expansion(compare=false). Inspect city_repairs and checkpoint before city_repair. Switch to play for city_waste_cycle.
 Density >=70 in at least two thirds of observations indicates sustained load, not delay. Park gains count homes within 250 m, not walking paths.
 Checkpoint via city_save_as. Preview one group via city_road_batch_preview(segments,target), inspect price, commit once with city_road_batch_apply(ticket,max_cents=total_cents). Check stop, uncertain and new IDs.
@@ -39,7 +51,7 @@ For parks use city_service_preview(asset,block,offset) then city_build_apply. In
 
 mcp = FastMCP(
     "Rock City MCP",
-    instructions=(
+    instructions=GUIDE if DEMO else (
         f"Cities: Skylines 1 on this PC. Mode: {MODE}. Call city_start first, then city_review. Use city_map for PNG maps, city_nearby for numeric spatial queries. "
         "Read rockcity://guide for examples. Use only the current session and the user's goals. "
         "Pause before edits. Preview, apply once, check partial results and actual spend. "
@@ -51,6 +63,8 @@ mcp = FastMCP(
 
 
 def expose(fn):
+    if DEMO and fn.__name__ not in DEMO_TOOLS:
+        return fn
     if FOCUS and fn.__name__ not in FOCUS_TOOLS:
         return fn
     read = fn.__name__ in READS
@@ -72,6 +86,8 @@ def guide() -> str:
 @mcp.prompt()
 def play_city(goal: str) -> str:
     """Start a city management session for a user-supplied goal."""
+    if DEMO:
+        return f"Goal: {goal}\n{GUIDE}"
     return f"Goal: {goal}\nCall city_start first, then city_review. Use city_map for PNG maps, city_nearby for numeric spatial queries. Respect the active mode.\n{GUIDE}"
 
 
@@ -88,10 +104,10 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.4.0-beta.1",
+        package="1.4.0-rc.1",
         bridge="4.6",
         mode=MODE,
-        standard_mod_path_exists=installed.is_file(),
+        standard_mod_path_exists=None if DEMO else installed.is_file(),
         guide="rockcity://guide",
         units="money in cents, world coordinates [x,z] metres",
     )
@@ -104,6 +120,8 @@ def city_start() -> dict:
             reason=str(exc),
             next="Install mod if missing. Enable Rock City Bridge 4.6 in Content Manager, load a city, wait until responsive and call city_start again.",
         )
+    if DEMO:
+        return dict(result, ready=True, synthetic=True, state=state, session=state["session"], next=GUIDE)
     if (state.get("version"), state.get("revision")) != (4, 6):
         return dict(
             result,
@@ -739,6 +757,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--read-only", action="store_true")
+    modes.add_argument("--demo", action="store_true")
     modes.add_argument("--play", action="store_true")
     parser.add_argument("--focus", action="store_true")
     parser.parse_args()
