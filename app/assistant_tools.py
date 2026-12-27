@@ -48,7 +48,14 @@ def city_bus_plan(
     session: str, points: list[Point], box: Box | None = None, radius: int = 250, tolerance: int = 160
 ) -> dict:
     """Snap 3-24 ordered loop waypoints to nearby free curbs. Omit closing point. Compare projected straight-line coverage on the same homes in optional [minX,minZ,maxX,maxZ]. No ticket or construction."""
-    return planning.bus_plan(reader(session), points, tolerance, box, radius)
+    try:
+        return planning.bus_plan(reader(session), points, tolerance, box, radius)
+    except RuntimeError as exc:
+        if "Bus unavailable" not in str(exc):
+            raise
+        return dict(
+            stops=[], reason=str(exc), next="Call city_bus_status. A depot may already be buildable."
+        )
 
 
 def city_site_plan(session: str, asset: int, point: Point, radius: int = 300) -> dict:
@@ -77,7 +84,77 @@ def city_shortcuts(session: str, center: Point, radius: int = 400) -> dict:
     return planning.shortcuts(reader(session), center, radius)
 
 
+def city_bus_status(session: str, point: Point | None = None, radius: int = 500) -> dict:
+    """Check bus unlock, depot assets, existing depots and dispatch. Supply a point to search for a powered serviced lot near it. No construction."""
+    read = reader(session)
+    svc = read("services")
+    if "bus_unlocked" not in svc:
+        raise ValueError("Use Bridge 4.5 to identify depots")
+    catalog = [
+        dict(asset=i, name=n, price_cents=cost, unlocked=u, width=w, depth=h)
+        for i, n, ai, w, h, cost, _, u in svc["catalog"]
+        if ai == "DepotAI"
+    ]
+    ids = set(svc["bus_depots"])
+    depots = [
+        dict(id=i, name=n, point=p, active="Active" in flags.split(", "), flags=flags)
+        for i, n, p, _, flags, *_ in svc["facilities"]
+        if i in ids
+    ]
+    buses = [l for l in read("lines")["lines"] if l["type"] == "Bus"]
+    ready = any(d["active"] for d in depots)
+    out = dict(
+        lines_unlocked=svc["bus_unlocked"],
+        depot_buildable=any(a["unlocked"] for a in catalog),
+        assets=catalog,
+        depots=depots,
+        active_depot=ready,
+        lines=len(buses),
+        vehicles=sum(l["vehicles"] for l in buses),
+        failed=sum(l["bus_failed"] for l in buses),
+    )
+    asset = min((a for a in catalog if a["unlocked"]), key=lambda a: a["price_cents"], default=None)
+    if not out["lines_unlocked"] and not asset:
+        out["next"] = "Check the bus milestone and available depot assets."
+    elif ready and not out["lines_unlocked"]:
+        out["next"] = "Wait for bus line unlock, then recheck."
+    elif ready:
+        out["next"] = "Check city_bus_plan and city_lines. Active depots do not guarantee dispatch."
+    elif depots:
+        out["next"] = "Check road, power, water, budget and advance briefly to activate."
+    elif not asset:
+        out["next"] = "No unlocked supported roadside bus depot found."
+    elif point is None:
+        out["next"] = "Supply point to search. Prefer a connected service street away from homes."
+    else:
+        out["sites"] = planning.sites(read, asset["asset"], point, radius)
+        out["next"] = (
+            "Use city_service_preview with one candidate, then city_build_apply. Allow time to activate."
+        )
+    return out
+
+
+def city_greenways(session: str, center: Point, radius: int = 500) -> dict:
+    """Suggest contiguous, lightly trafficked Basic Road runs for tree upgrades near schools and parks. Excludes nearby stops. Review endpoint geometry and preview each proposed batch before use."""
+    read = reader(session)
+    if not 100 <= radius <= 1500:
+        raise ValueError("Use 100-1500m")
+    target = next(
+        (r[0] for r in read("roadtypes")["types"] if r[1] == "Basic Road Decoration Trees" and r[5]),
+        None,
+    )
+    if target is None:
+        return dict(target=None, options=[], next="Tree-lined streets are unavailable or locked.")
+    return dict(
+        target=target,
+        options=planning.greenways(read, center, radius),
+        next="Check streets and transit maps. Checkpoint then preview one group via city_road_batch_preview.",
+    )
+
+
 READS = (
+    city_greenways,
+    city_bus_status,
     city_health,
     city_coverage,
     city_bus_plan,

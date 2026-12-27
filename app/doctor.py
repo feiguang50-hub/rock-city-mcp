@@ -25,7 +25,7 @@ async def check(mode, local=None):
         info = await client.initialize()
         assert "city_start" in info.instructions
         tools = {t.name: t for t in (await client.list_tools()).tools}
-        assert len(tools) == (30 if mode == "observe" else 54)
+        assert len(tools) == (32 if mode == "observe" else 56)
         assert {"city_health", "city_bus_plan", "city_shortcuts", "city_corridors"} <= tools.keys()
         assert "city_state" in tools and "city_start" in tools
         if mode == "observe":

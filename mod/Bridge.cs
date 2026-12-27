@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace RockCity {
  public class Mod : IUserMod {
-    public string Name { get { return "Rock City Bridge 4.4"; } }
+    public string Name { get { return "Rock City Bridge 4.5"; } }
     public string Description { get { return "Local MCP: transit, traffic, budgets, construction, guarded simulation and local saves."; } }
  }
  public class Loader : LoadingExtensionBase {
@@ -41,7 +41,7 @@ namespace RockCity {
             plan=null; InitOps();
             session=Guid.NewGuid().ToString("N");
             Put("session",session);
-            Debug.Log("[RockCityBridge] v4.4 loaded");
+            Debug.Log("[RockCityBridge] v4.5 loaded");
         } catch(Exception e) { session=null; Debug.LogError(e); }
     }
     static string Q(object val) {
@@ -139,7 +139,7 @@ namespace RockCity {
         var d=Singleton<DistrictManager>.instance.m_districts.m_buffer[0];
         var e=Singleton<EconomyManager>.instance;
         var z=Singleton<ZoneManager>.instance;
-        return "{\"version\":4,\"revision\":4,\"effective_speed\":"+s.FinalSimulationSpeed+",\"traffic_flow\":"+Singleton<VehicleManager>.instance.m_lastTrafficFlow+",\"run_status\":"+Q(reason)+",\"session\":"+Q(session)+",\"city\":"+Q(s.m_metaData.m_CityName)+",\"date\":"+Q(s.m_currentGameTime.ToString("yyyy-MM-dd",inv))+
+        return "{\"version\":4,\"revision\":5,\"effective_speed\":"+s.FinalSimulationSpeed+",\"traffic_flow\":"+Singleton<VehicleManager>.instance.m_lastTrafficFlow+",\"run_status\":"+Q(reason)+",\"session\":"+Q(session)+",\"city\":"+Q(s.m_metaData.m_CityName)+",\"date\":"+Q(s.m_currentGameTime.ToString("yyyy-MM-dd",inv))+
           ",\"frame\":"+s.m_currentFrameIndex+",\"paused\":"+(s.SimulationPaused?"true":"false")+",\"speed\":"+s.SelectedSimulationSpeed+
           ",\"forced\":"+Bool(s.ForcedSimulationPaused)+",\"population\":"+d.m_populationData.m_finalCount+",\"cash_cents\":"+e.InternalCashAmount+",\"delta_cents\":"+e.LastCashDelta+
           ",\"demand_rcw\":["+z.m_residentialDemand+","+z.m_commercialDemand+","+z.m_workplaceDemand+"]"+

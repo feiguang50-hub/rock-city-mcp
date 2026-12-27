@@ -24,7 +24,7 @@ class Fixture:
     def reply(self, cmd, *args):
         state = dict(
             version=4,
-            revision=4,
+            revision=5,
             session=SID,
             city="Sandbox",
             frame=42,
@@ -53,7 +53,12 @@ class Fixture:
             )
         if cmd == "services":
             return dict(
-                catalog=[[9, "Regular Park", "ParkAI", 4, 4, 500, 21, True]],
+                bus_unlocked=False,
+                bus_depots=[],
+                catalog=[
+                    [9, "Regular Park", "ParkAI", 4, 4, 500, 21, True],
+                    [88, "Bus Depot", "DepotAI", 6, 6, 2000, 10, True],
+                ],
                 facilities=[],
                 crime=0,
                 happiness=70,
@@ -67,6 +72,8 @@ class Fixture:
             return dict(buildings=self.homes)
         if cmd == "roads":
             return dict(segments=self.roads)
+        if cmd == "roadtypes":
+            return dict(types=[[91, "Basic Road Decoration Trees", 16, 1, 1, True]])
         if cmd == "roadinfo":
             return dict(roads=[[int(i), "Basic Road"] for i in args])
         if cmd == "lines":
@@ -134,6 +141,13 @@ async def test(paths):
                 assert (await call("coverage"))["covered"] == 0
                 plan = await call("bus_plan", points=points, radius=40)
                 assert plan["projected"]["covered"] == 1 and len(plan["stops"]) == 3
+                status = await call("bus_status", point=[0, 0])
+                assert (
+                    not status["lines_unlocked"]
+                    and status["depot_buildable"]
+                    and status["sites"]["candidates"][0]["asset"] == 88
+                )
+                assert (await call("greenways", center=[0, 0]))["target"] == 91
                 assert (await call("site_plan", asset=9, point=[0, 0]))["candidates"][0]["block"] == 8
                 assert (await call("zone_plan", box=[-1, -1, 1, 1]))["cells"] == 2
                 assert len((await call("chain_plan", points=points))["items"]) == 2
@@ -144,7 +158,7 @@ async def test(paths):
                     "road_batch_apply", ticket=batch["ticket"], max_cents=batch["total_cents"]
                 )
                 assert fixture.edits == [1, 2] and result["confirmed_spent_cents"] == 400
-                print("PASS | all 10 new tools via MCP and disposable IPC")
+                print("PASS | 12 planning and construction tools via MCP and disposable IPC")
                 if paths:
                     before, after = [json.loads(Path(p).read_text(encoding="utf8")) for p in paths[:2]]
                     fixture.homes = before["buildings"]

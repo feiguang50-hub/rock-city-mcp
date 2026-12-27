@@ -84,9 +84,11 @@ def watch(
     max_load=95,
     reserve_cents=500000,
     milestones=False,
+    startup=False,
 ):
     if (
-        not 0.1 <= seconds <= 300
+        (startup and (seconds > 30 or reserve_cents <= 0))
+        or not 0.1 <= seconds <= 300
         or speed not in (1, 2, 3)
         or not 0 <= min_flow <= 100
         or not 1 <= max_load <= 100
@@ -102,6 +104,7 @@ def watch(
         max_load,
         reserve_cents,
         int(milestones),
+        *(["startup"] if startup else []),
         expected=session,
     )
 

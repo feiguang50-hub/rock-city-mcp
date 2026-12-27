@@ -7,6 +7,10 @@ namespace RockCity {
     static bool Civic(BuildingInfo info) {
         if(info==null||info.m_placementMode!=BuildingInfo.PlacementMode.Roadside || info.m_buildingAI==null)return false;
         switch(info.m_buildingAI.GetType().Name){
+            case "DepotAI":
+                var depot=(DepotAI)info.m_buildingAI;
+                return depot.m_transportInfo!=null && depot.m_transportInfo.m_transportType==TransportInfo.TransportType.Bus
+                    && depot.m_maxVehicleCount>0 && (info.m_subBuildings==null || info.m_subBuildings.Length==0);
             case "LandfillSiteAI":case "SchoolAI":case "HospitalAI":case "PoliceStationAI":case "FireStationAI":
             case "PowerPlantAI":case "SolarPowerPlantAI":case "CemeteryAI":case "ParkAI":return true;
         }
@@ -20,7 +24,7 @@ namespace RockCity {
     }
     static string Services(){
         var d=Singleton<DistrictManager>.instance.m_districts.m_buffer[0];
-        var list=new List<string>();var built=new List<string>();
+        var list=new List<string>();var built=new List<string>();var depots=new List<string>();
         for(uint i=0;i<PrefabCollection<BuildingInfo>.LoadedCount();i++){
             var info=PrefabCollection<BuildingInfo>.GetLoaded(i);
             if(!Civic(info))continue;
@@ -31,9 +35,12 @@ namespace RockCity {
         var arr=Buildings.m_buildings.m_buffer;
         for(int i=1;i<arr.Length;i++){
             Building b=arr[i];if(!Live(b)||!Owned(b.m_position,0)||!Civic(b.Info))continue;
+            if(b.Info.m_buildingAI is DepotAI)depots.Add(i.ToString(inv));
             built.Add(String.Format(inv,"[{0},{1},{2},{3},{4},{5},{6},{7}]",i,Q(b.Info.m_cachedName),V(b.m_position),b.m_accessSegment,Q(b.m_flags),b.m_productionRate,b.m_ownVehicles,b.m_customBuffer1));
         }
-        return "{\"catalog\":["+String.Join(",",list.ToArray())+"],\"facilities\":["+String.Join(",",built.ToArray())+
+        bool busUnlocked=true;
+        try{BusInfo();}catch(InvalidOperationException){busUnlocked=false;}
+        return "{\"bus_unlocked\":"+Bool(busUnlocked)+",\"bus_depots\":["+String.Join(",",depots.ToArray())+"],\"catalog\":["+String.Join(",",list.ToArray())+"],\"facilities\":["+String.Join(",",built.ToArray())+
           "],\"garbage\":["+d.GetGarbageAmount()+","+d.GetGarbageCapacity()+","+d.GetGarbagePiles()+","+d.GetGarbageAccumulation()+
           "],\"primary\":["+d.GetEducation1Need()+","+d.GetEducation1Capacity()+"],\"secondary\":["+d.GetEducation2Need()+","+d.GetEducation2Capacity()+
           "],\"workers\":["+d.GetWorkerCount()+","+d.GetWorkplaceCount()+","+d.GetUnemployment()+"],\"sick\":"+d.GetSickCount()+",\"happiness\":"+d.m_finalHappiness+",\"crime\":"+d.m_finalCrimeRate+"}";
@@ -44,7 +51,9 @@ namespace RockCity {
         var z=blocks[id];Require(Usable(z) && start>=-8 && start<=8,"Bad roadside block");
         int w=info.m_cellWidth,h=info.m_cellLength;
         seg=z.m_segment; var road=Net.m_segments.m_buffer[seg];
-        Require(road.Info.m_cachedName=="Basic Road","Use regular two-lane road");
+        Require(Street(road.Info) && Mathf.Abs(road.Info.m_halfWidth-8f)<.01f &&
+            (road.Info.m_cachedName.StartsWith("Basic Road") || road.Info.m_cachedName.StartsWith("Small 4 Lane Road")),
+            "Use a standard 16m two-way street with sidewalks");
         Vector3 x=new Vector3(Mathf.Cos(z.m_angle),0,Mathf.Sin(z.m_angle));
         Vector3 y=new Vector3(x.z,0,-x.x);
         Vector3 p=z.m_position+(4f*h-32f)*x+(8f*start+4f*w-32f)*y;

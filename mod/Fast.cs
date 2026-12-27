@@ -6,17 +6,23 @@ namespace RockCity {
  static partial class Bridge {
     static int goal,flowFloor,maxLoad,cashFloor;
     static bool watching,autoMilestone;
-    static long closeUntil;
+    static long closeUntil, startupUntil;
     static void ResetWatch(){
-        watching=false;autoMilestone=false;closeUntil=0;
+        startupUntil=0;watching=false;autoMilestone=false;closeUntil=0;
     }
     static void BeginWatch(string[] a){
-        Require(a.Length==10 && deadline==0 && Sim.SimulationPaused && !Sim.ForcedSimulationPaused,"Pause and close modals");
+        Require((a.Length==10 || a.Length==11) && deadline==0 && Sim.SimulationPaused && !Sim.ForcedSimulationPaused,"Pause and close modals");
         int ms=int.Parse(a[3]),speed=int.Parse(a[4]);
         Require(ms>=100 && ms<=300000 && speed>=1 && speed<=3,"100-300000ms, speed 1-3");
         ResetWatch();
         goal=int.Parse(a[5]);flowFloor=int.Parse(a[6]);maxLoad=int.Parse(a[7]);cashFloor=int.Parse(a[8]);
         Require(goal>=0 && flowFloor>=0 && flowFloor<=100 && maxLoad>=1 && maxLoad<=100 && cashFloor>=0 && (a[9]=="0"||a[9]=="1"),"Invalid watch limits");
+        if(a.Length==11){
+            Require(a[10]=="startup" && ms<=30000 && cashFloor>0 &&
+                Singleton<DistrictManager>.instance.m_districts.m_buffer[0].m_populationData.m_finalCount<500,
+                "Startup requires population below 500, positive reserve and at most 30 seconds");
+            startupUntil=DateTime.UtcNow.AddSeconds(8).Ticks;
+        }
         watching=true;autoMilestone=a[9]=="1";reason="running";priorSpeed=Sim.SelectedSimulationSpeed;
         deadline=DateTime.UtcNow.AddMilliseconds(ms).Ticks;
         Sim.SelectedSimulationSpeed=speed; Sim.SimulationPaused=false;Guard();

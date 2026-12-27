@@ -1,4 +1,4 @@
-"""Spatial planning from Bridge 4.4 rows. All distances in metres."""
+"""Spatial planning from Bridge 4.5 rows. All distances in metres."""
 
 from collections import Counter
 from heapq import heappop, heappush
@@ -204,6 +204,55 @@ def plots(read, box, zone, cells):
     return dict(items=items, cells=total, next="Review with city_zone_batch(apply=false).")
 
 
+def check_segments(items):
+    """Reject overlapping straight legs within a proposed batch before requesting a ticket."""
+
+    def cross(a, b, p):
+        return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+    def gap(a, b, p):
+        x, z = b[0] - a[0], b[1] - a[1]
+        t = max(0, min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * z) / (x * x + z * z)))
+        return dist(p, (a[0] + t * x, a[1] + t * z))
+
+    legs = []
+    warnings = []
+    for j, item in enumerate(items, 1):
+        a, b = item.start, item.end
+        if not b or item.control is not None:
+            if len(items) > 1:
+                warnings.append(f"Item {j}: curve or building requires separate clearance checks.")
+            continue
+        if dist(a, b) < 16 or dist(a, b) > 320:
+            raise ValueError(f"Item {j}: length must be 16-320m")
+        family = item.kind if item.kind in ("pipe", "power") else "road"
+        width = {"avenue": 16, "pipe": 1, "power": 1, "ramp": 4}.get(item.kind, 8)
+        for i, c, d, k, w in legs:
+            if k != family:
+                continue
+            joins = [
+                (p, q, r, s) for p, q in ((a, b), (b, a)) for r, s in ((c, d), (d, c)) if dist(p, r) <= 1
+            ]
+            problem = None
+            if joins:
+                p, q, r, s = joins[0]
+                dot = sum((u - v) * (x - y) for u, v, x, y in zip(q, p, s, r)) / (
+                    dist(p, q) * dist(r, s)
+                )
+                if len(joins) > 1 or dot > 0.9999:
+                    problem = "duplicate or backtracking"
+                elif dot > 0.866:
+                    warnings.append(f"Items {i} and {j}: acute junction. Check spacing.")
+            elif cross(a, b, c) * cross(a, b, d) < 0 and cross(c, d, a) * cross(c, d, b) < 0:
+                problem = "crossing without a shared endpoint"
+            elif min(gap(a, b, c), gap(a, b, d), gap(c, d, a), gap(c, d, b)) < w + width - 0.05:
+                problem = "overlapping corridors or missing junction"
+            if problem:
+                raise ValueError(f"Items {i} and {j}: {problem}. Split at a common node or reroute.")
+        legs.append((j, a, b, family, width))
+    return warnings
+
+
 def chain(points, kind):
     if not 2 <= len(points) <= 17:
         raise ValueError("Use 2-17 vertices")
@@ -213,6 +262,65 @@ def chain(points, kind):
             raise ValueError(f"Edge {len(items)+1} outside 16-320m. Split or move the vertices.")
         items.append(dict(kind=kind, start=p, end=q))
     return items
+
+
+def greenways(read, center, radius):
+    stops = bus_points(read("lines")["lines"])
+    anchors = [
+        (f[1], f[2]) for f in read("services")["facilities"] if "School" in f[1] or "Park" in f[1]
+    ]
+    candidates = []
+    for r in read("roads")["segments"]:
+        mid = [(a + b) / 2 for a, b in zip(r[3], r[4])]
+        if r[5] < 65 and dist(center, mid) <= radius and all(dist(mid, p) > 24 for p in stops):
+            candidates.append((dist(center, mid), r, mid))
+    sample = sorted(candidates)[:256]
+    basic = {
+        r[0]
+        for group in chunks(sample, 64)
+        for r in read("roadinfo", *(e[1][0] for e in group))["roads"]
+        if r[1] == "Basic Road"
+    }
+    pending = {r[0]: (r, mid) for _, r, mid in sample if r[0] in basic and dist(r[3], r[4]) >= 16}
+    groups = []
+    while pending:
+        seed = next(iter(pending))
+        row, mid = pending.pop(seed)
+        chain = [(row, mid)]
+        for side in (1, 2):
+            current = row
+            while len(chain) < 16:
+                u, v = current[side], current[3 - side]
+                p, q = current[side + 2], current[5 - side]
+
+                def fit(r):
+                    other = r[4] if r[1] == u else r[3]
+                    return sum((a - b) * (c - a) for a, b, c in zip(p, q, other)) / (
+                        dist(p, q) * dist(p, other)
+                    )
+
+                nearby = [(fit(r), i) for i, (r, m) in pending.items() if u in r[1:3]]
+                if not nearby:
+                    break
+                score, i = max(nearby)
+                if score < 0.90:
+                    break
+                current, m = pending.pop(i)
+                chain.append((current, m))
+                side = 2 if current[1] == u else 1
+        if len(chain) < 2:
+            continue
+        landmarks = [name for name, p in anchors if min(dist(p, m) for r, m in chain) < 140]
+        groups.append(
+            dict(
+                segments=[r[0] for r, m in chain],
+                metres=round(sum(r[6] for r, m in chain)),
+                peak=max(r[5] for r, m in chain),
+                nearby=landmarks[:6],
+                point=mid,
+            )
+        )
+    return sorted(groups, key=lambda g: -(g["metres"] + 120 * len(g["nearby"])))[:6]
 
 
 def corridors(read, box, threshold):
@@ -263,7 +371,7 @@ def clear(a, b, lots):
     # Separating axes for an 8m half-width street and oriented building rectangles.
     length = dist(a, b)
     ux, uz = (b[0] - a[0]) / length, (b[1] - a[1]) / length
-    half = length / 2 + 8
+    half = length / 2  # both ends are existing nodes
     x, z = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
     for X, Z, w, h, c, s in lots:
         i, j = X - x, Z - z

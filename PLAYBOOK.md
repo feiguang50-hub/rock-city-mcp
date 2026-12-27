@@ -1,5 +1,5 @@
 # Rock City MCP | AI operator guide
-Cities: Skylines 1, Windows, Rock City Bridge 4.4. No previous chat or known city is required.
+Cities: Skylines 1, Windows, Rock City Bridge 4.5. No previous chat or known city is required.
 Use the user's language. Work on the user's requested city and objective only. Do not start or stop the game yourself unless asked. Keep the user's mouse and keyboard free.
 
 ## First minute
@@ -7,6 +7,13 @@ Use the user's language. Work on the user's requested city and objective only. D
 2. Record population, traffic_flow (higher is better), cash_cents, delta_cents, demand_rcw (residential, commercial, workplaces), warnings and power_raw/water_raw/sewage_raw [used,capacity]. Investigate warnings first. Use city_waste, city_shore, city_lines and city_services. Page the larger road, building, utility and block lists with offset and limit. Coordinates are [x,z] in metres, money is integer cents.
 3. In play mode pause with city_pause(session,paused=true) before edits. Verify paused=true and forced=false. If forced, resolve the modal with the user. For major work make a separate checkpoint if authorized via city_save_as(session,name) using a fresh lowercase slug beginning with a letter, up to 48 letters, digits or hyphens. Never overwrite.
 4. Choose one small change. Re-read after every commit. A preview is not a purchase. A batch may partially complete. Review completed, stop, spent_cents. Never resend a timed-out write. Check the relevant graph or city_save_status. A new session invalidates IDs and tickets.
+
+## Quick checks for new cities
+
+- Before bus planning call city_bus_status. If depot_buildable is true and no depot exists, pass a point on a connected service street even if lines_unlocked is false. Inspect sites and price, quote via city_service_preview and commit once via city_build_apply. Recheck active_depot, paths, vehicle counts and actual passengers after simulation. Avoid adding excess buses to a busy corridor.
+- Use city_greenways(center,radius) to shortlist connected streets near parks and schools. Midpoint screening cannot catch every stop. Confirm street IDs with the map and batch preview. Keep an exit for future expansion before zoning.
+- city_build_preview rejects straight same-network crossings without shared endpoints, duplicates, backtracking and some tight gaps. Split at shared nodes. Review warnings. Do not assume collision-free curves, terrain, mixed networks or buildings.
+- For a short observation call city_watch(seconds=10,wait=true,milestones=true) and inspect stop_verified, state and health. For a new city with fewer than 500 residents and positive reserve only, startup=true permits an operating deficit for this run (maximum 30 seconds) and gives zero utility capacities up to eight seconds to initialize. Check costs and loads after every run. Never loop startup to conceal a shortage.
 
 ## Choose the shortest workflow
 

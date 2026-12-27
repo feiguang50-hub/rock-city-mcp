@@ -66,19 +66,22 @@ namespace RockCity {
         }
         if(DateTime.UtcNow.Ticks>=deadline){EndRun("elapsed");return;}
         var d=Singleton<DistrictManager>.instance.m_districts.m_buffer[0];
-        if(d.GetElectricityConsumption()>d.GetElectricityCapacity())EndRun("electricity");
-        else if(d.GetWaterConsumption()>d.GetWaterCapacity())EndRun("water");
-        else if(d.GetSewageAccumulation()>d.GetSewageCapacity())EndRun("sewage");
-        else if(Money.InternalCashAmount<0)EndRun("cash");
-        else if(watching){
-            if(goal>0 && d.m_populationData.m_finalCount>=goal)EndRun("population");
-            else if(Singleton<VehicleManager>.instance.m_lastTrafficFlow<flowFloor)EndRun("traffic");
-            else if(Money.InternalCashAmount<cashFloor)EndRun("reserve");
-            else if(Money.LastCashDelta<0)EndRun("deficit");
-            else if(100L*d.GetElectricityConsumption()>maxLoad*(long)d.GetElectricityCapacity())EndRun("electricity");
-            else if(100L*d.GetWaterConsumption()>maxLoad*(long)d.GetWaterCapacity())EndRun("water");
-            else if(100L*d.GetSewageAccumulation()>maxLoad*(long)d.GetSewageCapacity())EndRun("sewage");
+        if(Money.InternalCashAmount<0){EndRun("cash");return;}
+        if(watching){
+            if(goal>0 && d.m_populationData.m_finalCount>=goal){EndRun("population");return;}
+            if(Singleton<VehicleManager>.instance.m_lastTrafficFlow<flowFloor){EndRun("traffic");return;}
+            if(Money.InternalCashAmount<cashFloor){EndRun("reserve");return;}
         }
+        bool startup=watching && startupUntil!=0 && d.m_populationData.m_finalCount<500;
+        bool warming=startup && DateTime.UtcNow.Ticks<startupUntil;
+        long limit=watching?maxLoad:100;
+        if(100L*d.GetElectricityConsumption()>limit*d.GetElectricityCapacity() &&
+           !(warming && d.GetElectricityCapacity()==0))EndRun("electricity");
+        else if(100L*d.GetWaterConsumption()>limit*d.GetWaterCapacity() &&
+           !(warming && d.GetWaterCapacity()==0))EndRun("water");
+        else if(100L*d.GetSewageAccumulation()>limit*d.GetSewageCapacity() &&
+           !(warming && d.GetSewageCapacity()==0))EndRun("sewage");
+        else if(watching && !startup && Money.LastCashDelta<0)EndRun("deficit");
     }
     static string Budgets(string[] a){
         var services=new Dictionary<string,ItemClass.Service>{

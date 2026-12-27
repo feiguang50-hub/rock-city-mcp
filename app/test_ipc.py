@@ -12,7 +12,7 @@ async def peer(root,seen):
             assert sid=="a"*32
             seen.append((cmd,args))
             if cmd=="state":
-                reply=dict(version=4,revision=4,session=sid,city="测试城市",paused=True,forced=False,frame=100)
+                reply=dict(version=4,revision=5,session=sid,city="测试城市",paused=True,forced=False,frame=100)
             elif cmd=="buildpreview" and args==["road,0.00,0.00,80.00,0.00"]:
                 reply=dict(ticket="b"*32,total_cents=40000,items=[])
             elif cmd=="buildapply" and args==["b"*32,"40000"]:

@@ -2,7 +2,7 @@ param([switch]$Rollback,[switch]$VerifyOnly,[string]$ModsRoot="$env:LOCALAPPDATA
 $ErrorActionPreference='Stop'
 $name='RockCityBridge4.dll'
 $target=Join-Path (Join-Path $ModsRoot 'RockCityBridge4') $name
-$old=Join-Path $PSScriptRoot "backup-v43\$name"
+$old=Join-Path $PSScriptRoot "backup-v44\$name"
 $new=Join-Path $PSScriptRoot $name
 if ($Rollback) { $source=$old; $prior=$new } else { $source=$new; $prior=$old }
 $wanted=(Get-FileHash -LiteralPath $source).Hash

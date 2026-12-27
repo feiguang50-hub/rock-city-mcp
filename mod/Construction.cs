@@ -90,17 +90,19 @@ namespace RockCity {
         return "{\"buildings\":["+String.Join(",",rows.ToArray())+"]}";
     }
     // Separating-axis test of the road corridor against oriented lots.
-    static void ClearOfBuildings(Vector3 p,Vector3 q,float width,bool wire=false) {
+    static void ClearOfBuildings(Vector3 p,Vector3 q,float width,bool wire=false,bool joinedStart=false,bool joinedEnd=false) {
         var buildings=Buildings.m_buildings.m_buffer;
         var v=q-p;v.y=0;
         var dir=v.sqrMagnitude<0.01f?Vector3.right:v.normalized;
         var side=new Vector3(-dir.z,0,dir.x);
-        float len=v.magnitude/2+width;
+        // Existing junctions already occupy the end cap behind the node.
+        float head=joinedStart?0:width,tail=joinedEnd?0:width;
+        float len=(v.magnitude+head+tail)*.5f;
         for(int i=1;i<buildings.Length;i++){
             var b=buildings[i];if(!Live(b))continue;
             Vector3 r=b.m_position-p; r.y=0;
             if(wire && b.Info.m_cachedName=="Electricity Pole" && (r.sqrMagnitude<=1 || (r-v).sqrMagnitude<=1))continue;
-            r-=v*.5f;
+            r-=v*.5f+dir*((tail-head)*.5f);
             float w=b.Width*4,h=b.Length*4;
             if(r.magnitude>len+width+w+h)continue;
             var x=new Vector3(Mathf.Cos(b.m_angle),0,Mathf.Sin(b.m_angle));
@@ -135,7 +137,8 @@ namespace RockCity {
             Vector3 d=b.m_position-a.m_position;d.y=0;
             Require(d.magnitude>=16 && d.magnitude<=320,"Leg length must be 16-320 m");
             Require(Owned(p,info.m_halfWidth+2)&&Owned(q,info.m_halfWidth+2),"Outside owned area");
-            if(kind!="pipe" && !curved) ClearOfBuildings(a.m_position,b.m_position,info.m_halfWidth,kind=="power");
+            if(kind!="pipe" && !curved) ClearOfBuildings(a.m_position,b.m_position,info.m_halfWidth,kind=="power",
+                kind!="power" && a.m_node!=0,kind!="power" && b.m_node!=0);
             var mid=new NetTool.ControlPoint();
             mid.m_position=(a.m_position+b.m_position)*.5f;
             mid.m_direction=a.m_direction=b.m_direction=d.normalized;

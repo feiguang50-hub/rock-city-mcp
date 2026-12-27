@@ -19,7 +19,7 @@ def capture(session,center=None,span=0,grid=0,detail=True):
     def get(*a):return request(*a,expected=session)
     a=get('summary')
     s=a['state']
-    if (s['version'],s['revision']) not in ((4,3),(4,4)):raise ValueError('Requires Bridge 4.4')
+    if (s['version'],s['revision']) not in ((4,3),(4,4),(4,5)):raise ValueError('Requires Bridge 4.4')
     d=dict(state=s,roads=a['traffic']['segments'],buildings=get('footprints')['buildings'],
            links=a['alerts']['links'],alerts=[v for v in a['alerts']['sites_and_alerts'] if v[4:]!=['None','None']],
            lines=a['transit']['lines'],blocks=get('blocks')['blocks'],samples=[],details={})
@@ -74,7 +74,7 @@ def nearby(d,p,radius):
 
 LAYERS={'land':'城市肌理','traffic':'道路密度','transit':'公交站点','services':'公共服务','terrain':'地形高程','utilities':'水电管网','vacancy':'未划区地块','access':'小学直线距离','streets':'道路分级'}
 LAND={'Residential':('#429c86','住宅'),'Commercial':('#4286c4','商业'),'Industrial':('#e6a044','工业'),'Office':('#9078b9','办公'),'Beautification':('#8fb54f','公园')}
-CIVIC={'Education':('#6673ce','教育'),'HealthCare':('#cc4f66','医疗与殡葬'),'FireDepartment':('#e68132','消防'),'PoliceDepartment':('#267fad','警务'),'Garbage':('#8a604a','垃圾处理'),'Beautification':('#78a344','公园')}
+CIVIC={'PublicTransport':('#27777a','公共交通'),'Education':('#6673ce','教育'),'HealthCare':('#cc4f66','医疗与殡葬'),'FireDepartment':('#e68132','消防'),'PoliceDepartment':('#267fad','警务'),'Garbage':('#8a604a','垃圾处理'),'Beautification':('#78a344','公园')}
 FLOW=[('#75b9ab','0 – 19'),('#bed16f','20 – 39'),('#f4c24f','40 – 59'),('#f08345','60 – 79'),('#d43b50','80 – 100')]
 BUSES=['#c94162','#087f8f','#8a65c0','#dc7b22','#356ac0','#558d41']
 INK='#173b42'
@@ -84,10 +84,14 @@ def useful(b):
 @lru_cache(None)
 def font(size,bold=False):
     from PIL import ImageFont
-    for name in (('msyhbd.ttc' if bold else 'msyh.ttc'),'simhei.ttf','arial.ttf'):
-        try:return ImageFont.truetype(name,size)
+    from pathlib import Path
+    directory=Path(os.environ.get("WINDIR",r"C:\Windows"))/"Fonts"
+    for name in ("msyhbd.ttc" if bold else "msyh.ttc","msyh.ttc","simhei.ttf","simsun.ttc","NotoSansCJK-Regular.ttc"):
+        try:
+            face=ImageFont.truetype(str(directory/name),size)
+            if bytes(face.getmask("城"))!=bytes(face.getmask("市")):return face
         except OSError:pass
-    return ImageFont.load_default(size)
+    raise ValueError("Chinese map font unavailable. Install Microsoft YaHei or SimHei.")
 
 def render(d,layer):
     from PIL import Image,ImageDraw
@@ -247,7 +251,7 @@ def render(d,layer):
     text(944,f'X →    Z ↑      网格 {step} m',16)
     text(980,f'中心  ({cx:g}, {cz:g})',16)
     text(1015,f"帧  {s['frame']}"+(f" – {d['end']}" if d['end']!=s['frame'] else ''),15)
-    text(1063,'ROCK CITY MCP    /    1.2',14,'#317e74',True)
+    text(1063,'ROCK CITY MCP    /    1.3',14,'#317e74',True)
     buf=io.BytesIO();out.save(buf,'PNG')
     return buf.getvalue()
 

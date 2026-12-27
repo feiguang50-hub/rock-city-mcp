@@ -53,6 +53,43 @@ class ClientTests(unittest.TestCase):
             self.assertRaises(ValueError, background.watch, "sid", 1, 4)
             self.assertRaises(ValueError, background.watch, "sid", min_flow=-1)
 
+    def test_startup(self):
+        with patch.object(background, "request") as req:
+            server.city_watch("sid", seconds=8, startup=True)
+            req.assert_called_once_with(
+                "watch", 8000, 3, 0, 85, 95, 500000, 0, "startup", expected="sid"
+            )
+            self.assertRaises(ValueError, server.city_watch, "sid", startup=True)
+            self.assertRaises(
+                ValueError, server.city_watch, "sid", seconds=10, startup=True, reserve_cents=0
+            )
+            self.assertRaises(ValueError, server.city_watch, "sid", wait=True)
+        with patch.object(background, "watch", return_value=dict(paused=False)), patch.object(
+            server, "request", return_value=dict(paused=True, run_status="elapsed")
+        ), patch.object(server.assistants, "city_health", return_value={}), patch.object(
+            server.time, "sleep"
+        ):
+            self.assertTrue(server.city_watch("sid", seconds=1, wait=True)["stop_verified"])
+
+    def test_intersections(self):
+        def line(p, q, kind="road"):
+            return server.BuildItem(start=p, end=q, kind=kind)
+
+        main = line((0, 0), (100, 0))
+        with patch.object(server, "request", return_value={}) as req:
+            for other in (
+                line((100, 0), (0, 0)),
+                line((50, -80), (50, 80)),
+                line((40, 0), (40, 100)),
+                line((50, 12), (160, 12)),
+            ):
+                self.assertRaises(ValueError, server.city_build_preview, "sid", [main, other])
+            req.assert_not_called()
+            server.city_build_preview(
+                "sid", [main, line((100, 0), (100, 100)), line((20, 30), (20, -30), "pipe")]
+            )
+            req.assert_called_once()
+
     def test_batch(self):
         with patch.object(background, "request") as req:
             row = server.ZoneItem(block=1, build=42, mask="0001", zone="office")

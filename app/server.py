@@ -4,6 +4,7 @@ from typing import Literal
 from threading import RLock
 import time
 import background
+import planning
 from mcp.server.fastmcp import FastMCP
 from city import request
 from pydantic import BaseModel, ConfigDict, FiniteFloat
@@ -71,8 +72,8 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.3.0-beta.1",
-        bridge="4.4",
+        package="1.3.0-beta.2",
+        bridge="4.5",
         mode=MODE,
         standard_mod_path_exists=installed.is_file(),
         guide="rockcity://guide",
@@ -85,14 +86,14 @@ def city_start() -> dict:
             result,
             ready=False,
             reason=str(exc),
-            next="Install mod if missing. Enable Rock City Bridge 4.4 in Content Manager, load a city, wait until responsive and call city_start again.",
+            next="Install mod if missing. Enable Rock City Bridge 4.5 in Content Manager, load a city, wait until responsive and call city_start again.",
         )
-    if (state.get("version"), state.get("revision")) != (4, 4):
+    if (state.get("version"), state.get("revision")) != (4, 5):
         return dict(
             result,
             ready=False,
             state=state,
-            next="Bridge version mismatch. Use matching 4.4 DLL before editing.",
+            next="Bridge version mismatch. Use matching 4.5 DLL before editing.",
         )
     return dict(
         result,
@@ -286,11 +287,15 @@ def city_utilities(offset: int = 0, limit: int = 100) -> dict:
 
 @expose
 def city_build_preview(session: str, items: list[BuildItem]) -> dict:
-    """Quote 1-16 operations in paused city, in cents. Straight road/pipe/power endpoints are world [x,z] in metres, 16-320 m long. Snap within 1 m. Compatible road types may join. Optional road control is the tangent intersection. Wind/tower take start only. Checks against current map, not other proposed items. Replaces previous quote."""
+    """Quote 1-16 operations in paused city, in cents. Straight road/pipe/power endpoints are world [x,z] in metres, 16-320 m long. Snap within 1 m. Compatible road types may join. Optional road control is the tangent intersection. Wind/tower take start only. Checks same-network straight legs for conflicts. Curves, mixed utilities, slopes and buildings may still conflict. Replaces previous quote."""
     if not 1 <= len(items) <= 16:
         raise ValueError("Use 1-16 operations")
     with control:
-        return request("buildpreview", *(i.encode() for i in items), expected=session)
+        warnings = planning.check_segments(items)
+        result = request("buildpreview", *(i.encode() for i in items), expected=session)
+        if warnings:
+            result["warnings"] = warnings
+        return result
 
 
 @expose
@@ -438,11 +443,26 @@ def city_watch(
     max_load: int = 95,
     reserve_cents: int = 500000,
     milestones: bool = False,
+    startup: bool = False,
+    wait: bool = False,
 ) -> dict:
-    """Start a guarded run and return immediately. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused."""
+    """Run with guards. Default returns immediately. wait=true for <=30s polls locally and returns status plus health. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused. startup=true only under 500 residents with positive reserve and <=30s: tolerate operating loss and allow up to 8s for zero capacities to initialize."""
     with control:
-        return background.watch(
-            session, seconds, speed, goal, min_flow, max_load, reserve_cents, milestones
+        if wait and seconds > 30:
+            raise ValueError("Use at most 30s with wait=true")
+        result = background.watch(
+            session, seconds, speed, goal, min_flow, max_load, reserve_cents, milestones, startup
+        )
+        if not wait:
+            return result
+        end = time.monotonic() + seconds + 4
+        while not result["paused"] and time.monotonic() < end:
+            time.sleep(min(1, seconds))
+            result = request("state", expected=session)
+        return dict(
+            state=result,
+            stop_verified=result["paused"] and result["run_status"] != "running",
+            health=assistants.city_health(session),
         )
 
 

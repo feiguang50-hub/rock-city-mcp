@@ -30,4 +30,4 @@ Readiness for other clients requires a real independent trial. Mock tests do not
 
 ## Packaging
 
-From a clean local Git checkout with a reviewed runtime, Bridge 4.4 DLL and 4.3 rollback DLL staged locally, run Python on package_local.py. It exports tracked files from HEAD and separately builds a Windows portable archive. Inspect the checksums and extract to a new directory for testing. No upload step is included.
+From a clean local Git checkout with a reviewed runtime, Bridge 4.5 DLL and 4.4 rollback DLL staged locally, run Python on package_local.py. It exports tracked files from HEAD and separately builds a Windows portable archive. Inspect the checksums and extract to a new directory for testing. No upload step is included.
