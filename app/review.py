@@ -377,6 +377,12 @@ def landscape(rows, details, stops, peak, homes, anchors, target):
     )
 
 
+FORCED_PAUSE = (
+    "The game has forced a pause. Read city_state again. If forced persists, inspect the game "
+    "for a prompt. Wait for forced=false before editing or saving. Do not repeat the last action."
+)
+
+
 def pulse(read, snap=None):
     snap = snap or read("summary")
     state = snap["state"]
@@ -397,6 +403,7 @@ def pulse(read, snap=None):
         demand=state["demand_rcw"],
         load_pct=loads,
         alerts=dict(problems.most_common(8)),
+        **({"next": FORCED_PAUSE} if state["forced"] else {}),
     )
 
 

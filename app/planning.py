@@ -235,6 +235,7 @@ def verify_frame(read, frame):
     end = read("state")
     if not end["paused"] or end["frame"] != frame:
         raise ValueError("Simulation changed during street capture. Inspect and retry while paused.")
+    return end
 
 
 def street_network(read, rows):

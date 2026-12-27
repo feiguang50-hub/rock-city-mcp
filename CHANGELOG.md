@@ -1,6 +1,10 @@
 # Changes
 
-## Unreleased · 1.5.0.dev7
+## Unreleased · 1.5.0.dev8
+
+- Inspect damaged and abandoned buildings while the game is paused by a prompt. Refresh city_repairs after the pause clears for current repair quotes.
+
+## 1.5.0.dev7
 
 - Compare direct and street distances from a point to homes, workplaces and bus stops with city_nearby.
 - Pass a destination to city_bus_plan or a single-line city_bus_status. Check both walks combined and compare outward and return rides.

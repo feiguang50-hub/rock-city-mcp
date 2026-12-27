@@ -178,6 +178,38 @@ class Review(unittest.TestCase):
             frames = iter([4, 5])
             self.assertRaises(ValueError, server.city_repairs, "x")
 
+    def test_forced_pause_preserves_diagnosis_but_withholds_quotes(self):
+        rows = [dict(building=1, blocked="", cost_cents=100), dict(building=2, blocked="Fire", cost_cents=-1)]
+
+        def read(cmd):
+            if cmd == "state":
+                return dict(frame=9, paused=True, forced=next(flags))
+            return {"repairs": dict(items=rows), "utilities": dict(sites_and_alerts=[])}[cmd]
+
+        with patch.object(server.assistants, "reader", return_value=read):
+            for flags in (iter([True, True]), iter([True, False]), iter([False, True])):
+                result = server.city_repairs("x")
+                self.assertIn("city_state", result["next"])
+                self.assertEqual([v["blocked"] for v in result["items"]], ["Forced pause", "Fire"])
+                self.assertEqual(result["items"][0]["cost_cents"], -1)
+            flags = iter([False, False])
+            normal = server.city_repairs("x")
+            self.assertNotIn("next", normal)
+            self.assertEqual(normal["items"][0]["cost_cents"], 100)
+            flags = iter([True])
+            self.assertRaisesRegex(ValueError, "forced", server.city_waste_cycle, "x")
+
+    def test_forced_pause_guidance(self):
+        state = dict(version=4, revision=6, session="x", forced=True, paused=True, frame=1, run_status="paused",
+                     population=1, traffic_flow=90, cash_cents=100, delta_cents=1, demand_rcw=[1, 2, 3],
+                     power_raw=[1, 2], water_raw=[1, 2], sewage_raw=[1, 2])
+        with patch.object(server, "request", return_value=state):
+            self.assertEqual(server.city_start()["next"], review.FORCED_PAUSE)
+        snap = dict(state=state, alerts=dict(sites_and_alerts=[]))
+        self.assertEqual(review.pulse(None, snap)["next"], review.FORCED_PAUSE)
+        state["forced"] = False
+        self.assertNotIn("next", review.pulse(None, snap))
+
     def test_repeat_frame(self):
         self.assertFalse(self.stats(self.history(100) * 5)["upgrades"])
 

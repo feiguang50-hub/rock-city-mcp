@@ -116,7 +116,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.5.0.dev7",
+        package="1.5.0.dev8",
         bridge="4.7",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),
@@ -148,11 +148,16 @@ def city_start() -> dict:
         state=state,
         session=state["session"],
         vehicle_motion=review.supports_motion(state),
-        next="Use city_review for status or detail=plan when paused. Check city name, traffic, demand, water, power, sewage and alerts. "
-        + (
-            "Observation only. Report findings."
-            if READ_ONLY
-            else "Pause before building. Preview, commit once within budget, inspect stop, then city_watch and verify."
+        next=(
+            review.FORCED_PAUSE
+            if state.get("forced")
+            else "Use city_review for status or detail=plan when paused. "
+            "Check city name, traffic, demand, water, power, sewage and alerts. "
+            + (
+                "Observation only. Report findings."
+                if READ_ONLY
+                else "Pause before building. Preview, commit once within budget, inspect stop, then city_watch and verify."
+            )
         ),
     )
 
@@ -436,11 +441,11 @@ def city_dispatch(session: str) -> dict:
 
 @expose
 def city_repairs(session: str) -> dict:
-    """Paused. items contains collapsed structures. Only unblocked poles and single public facilities have quotes. abandoned_alerts covers abandoned buildings with reported problems, for diagnosis only."""
+    """Paused. Inspect collapsed structures and abandoned buildings with reported problems. Quotes for eligible poles and public facilities are withheld during a forced pause."""
     with control:
         read = assistants.reader(session)
         st = read("state")
-        if not st["paused"] or st["forced"]:
+        if not st["paused"]:
             raise ValueError("Pause first")
         items = read("repairs")["items"]
         alerts = read("utilities")["sites_and_alerts"]
@@ -448,11 +453,17 @@ def city_repairs(session: str) -> dict:
             dict(building=row[0], name=row[1], point=row[2], problems=list(planning.warning_counts([row])))
             for row in alerts if "Abandoned" in row[3].split(", ") and row[4:] != ["None", "None"]
         ]
-        planning.verify_frame(read, st["frame"])
-        return dict(
+        end = planning.verify_frame(read, st["frame"])
+        report = dict(
             frame=st["frame"], items=items,
             abandoned_alerts=dict(count=len(abandoned), examples=abandoned[:6]),
         )
+        if st["forced"] or end["forced"]:
+            report["next"] = review.FORCED_PAUSE + " Refresh city_repairs for quotes."
+            report["items"] = [
+                dict(row, cost_cents=-1, blocked=row["blocked"] or "Forced pause") for row in items
+            ]
+        return report
 
 
 @expose
@@ -630,6 +641,7 @@ def city_watch(
             state=result,
             stop_verified=result["paused"] and result["run_status"] != "running",
             health=assistants.city_health(session),
+            **({"next": review.FORCED_PAUSE} if result.get("forced") else {}),
         )
 
 
@@ -643,7 +655,9 @@ def city_waste_cycle(
         raise ValueError("Invalid time or guards")
     with control:
         st = assistants.reader(session)("state")
-        if not st["paused"] or st["forced"] or (goal and st["population"] >= goal):
+        if st["forced"]:
+            raise ValueError(review.FORCED_PAUSE)
+        if not st["paused"] or (goal and st["population"] >= goal):
             raise ValueError("Need a paused city below goal")
         before = city_dispatch(session)
         edit = before["action"]
