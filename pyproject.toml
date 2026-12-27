@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rock-city-mcp"
-version = "1.5.0.dev1"
+version = "1.5.0.dev2"
 description = "Local MCP server for planning and managing Cities: Skylines 1 cities"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -26,6 +26,7 @@ Repository = "https://github.com/feiguang50-hub/rock-city-mcp"
 include = [
     "/cli.py",
     "/PLAYBOOK.md",
+    "/app/access.py",
     "/app/assistant_tools.py",
     "/app/atlas.py",
     "/app/atlas.html",

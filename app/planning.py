@@ -143,6 +143,11 @@ def coverage(buildings, stops, radius, box):
     return _coverage(_home_distances(buildings, stops, box), radius, len(stops))
 
 
+def is_park(name):
+    """Match park names, including dog-park-fence, without counting parking lots."""
+    return "park" in name.lower().replace("-", " ").replace("_", " ").split()
+
+
 def bus_points(lines):
     return [p for line in lines if line["type"] == "Bus" for p in line["stops"]]
 
@@ -371,7 +376,7 @@ def chain(points, kind):
 def greenways(read, center, radius):
     stops = bus_points(read("lines")["lines"])
     anchors = [
-        (f[1], f[2]) for f in read("services")["facilities"] if "School" in f[1] or "Park" in f[1]
+        (f[1], f[2]) for f in read("services")["facilities"] if "School" in f[1] or is_park(f[1])
     ]
     candidates = []
     for r in read("roads")["segments"]:

@@ -56,6 +56,7 @@ class Plans(unittest.TestCase):
 
         w = dict(sites=[site(1, 910000), site(2, 800000), site(3, 400000, 3000)], generation=1)
         self.assertEqual(metro.dispatch(w, 0)["action"], dict(building=1, build=2, enabled=True))
+        self.assertIsNone(metro.dispatch(w, 1)["action"])
         self.assertIsNone(metro.dispatch(w, 3)["action"])
         w["sites"][0]["emptying"] = True
         self.assertIsNone(metro.dispatch(w, 0)["action"])

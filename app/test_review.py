@@ -42,9 +42,22 @@ class Review(unittest.TestCase):
             (r["mean_flow"], r["dense_m"], r["upgrades"][0]["segments"]), (84, 240, [1, 2, 3])
         )
 
+    def test_two_busy_segments_are_not_always_a_junction(self):
+        self.assertFalse(self.stats(self.history(90, 90, 90))["junctions"])
+        self.rows.append([4, 2, 9, [160, 0], [160, 80], 10, 80])
+        self.info[4] = [4, review.TREES, "Created"]
+        h = self.history(90, 90, 90)
+        for _, _, data in h:
+            data[next(k for k in data if k[0] == 4)] = 10
+        stats = self.stats(h, [[85, 0]])
+        self.assertEqual(stats["junctions"], [dict(point=[160, 0], legs=2, total_legs=3)])
+        self.assertEqual(stats["busiest_excluded"][0]["segment"], 1)
+
     def test_protected(self):
         h = self.history(100, 100, 90)
         self.assertFalse(self.stats(h, [[200, 5]])["upgrades"])
+        self.info[2][2] = "Created, StopLeft"
+        self.assertTrue(self.stats(h)["busiest_excluded"][0]["stop_flag"])
         self.info[2][2] = "Created, Untouchable"
         self.assertFalse(self.stats(h)["upgrades"])
 

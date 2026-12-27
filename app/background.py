@@ -3,6 +3,7 @@
 import os, re, time
 from pathlib import Path
 from city import request
+from planning import is_park
 
 
 def save_as(session, name, timeout=90):
@@ -158,7 +159,7 @@ def district(session, x, z, radius=300, cells=160, zone="densehome"):
     park_id = next(
         (a[0] for a in services["catalog"] if a[1] == "Regular Park" and a[2] == "ParkAI" and a[7]), None
     )
-    parks = [f[2] for f in facilities if "Park" in f[1]]
+    parks = [f[2] for f in facilities if is_park(f[1])]
     stops = [p for line in snap["lines"] for p in line["stops"]]
     busy = {s[0] for s in snap["busiest"] if s[5] >= 80}
 

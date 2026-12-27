@@ -1,7 +1,7 @@
 """Screen expansion edges and schedule transfers with native game commands."""
 
 from math import cos, sin, dist
-from planning import bus_points, clear, chunks
+from planning import is_park, bus_points, clear, chunks
 
 
 def land(read, pts):
@@ -24,7 +24,7 @@ def expansion(read, compare=True):
     parks = [
         row[2]
         for row in read("services")["facilities"]
-        if "Park" in row[1] and "Active" in row[4].split(", ")
+        if is_park(row[1]) and "Active" in row[4].split(", ")
     ]
     regions = districts(tiles, roads, buildings, stops, parks)
     lots = [(*p, w * 4, h * 4, cos(t), sin(t)) for _, _, p, w, h, t, _ in buildings]
@@ -124,7 +124,9 @@ def dispatch(waste, alerts):
             reason = "restore collection"
         else:
             reason = "monitor transfer"
-    elif len(fills) > 1 and alerts <= 1 and free >= 180000:
+    elif alerts:
+        reason = "check collection warnings before starting a transfer"
+    elif len(fills) > 1 and free >= 180000:
         site = max(fills, key=ratio)
         if ratio(site) >= 0.85 and all(ratio(v) < 0.98 for v in fills if v != site):
             reason = "rotate fullest landfill"

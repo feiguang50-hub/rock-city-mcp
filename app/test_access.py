@@ -1,0 +1,182 @@
+"""Street access regressions. These tests do not touch the game."""
+
+import unittest
+from math import inf
+from unittest.mock import patch
+
+import access
+import assistant_tools
+import review
+import planning
+
+
+class Access(unittest.TestCase):
+    def setUp(self):
+        # Two parallel streets 50 m apart with the only crossing at their east end.
+        self.net = access.Streets(
+            [
+                (1, 1, 2, [[0, 0], [200, 0]]),
+                (2, 2, 3, [[200, 0], [200, 50]]),
+                (3, 3, 4, [[200, 50], [0, 50]]),
+            ]
+        )
+
+    def test_same_segment_curves_and_lateral_offsets(self):
+        graph = access.Streets([(1, 1, 2, [[0, 0], [80, 0], [80, 80]])])
+        d = graph.distances([graph.attach((10, -10))])
+        self.assertAlmostEqual(d(graph.attach((40, -5))), 45)
+        self.assertAlmostEqual(d(graph.attach((90, 60))), 150)
+        self.assertIsNone(graph.attach((400, -90)))
+
+    def test_detour_and_no_false_crossing(self):
+        result = access.report(self.net, [(8, [0, 0])], [[0, 50]], 100)
+        self.assertEqual((result["straight_covered"], result["covered"]), (1, 0))
+        self.assertEqual(result["examples"][0]["street_m"], 450)
+        crossing = access.Streets(
+            [
+                (1, 1, 2, [[0, 0], [400, 0]]),
+                (2, 3, 4, [[50, -80], [50, 80]]),
+            ]
+        )
+        self.assertEqual(
+            crossing.distances([crossing.attach((0, 0))])(crossing.attach((50, 70))), inf
+        )
+
+    def test_endpoint_limits(self):
+        d = self.net.distances([self.net.attach([0, 0])], limit=100)
+        self.assertEqual(d(self.net.attach((100, 0))), 100)
+        self.assertEqual(d(self.net.attach((101, 0))), inf)
+        self.assertEqual(d(self.net.attach((10, 50))), inf)
+        self.assertEqual(d(None), inf)
+
+    def test_complementary_search_streets(self):
+        homes = [(1, [0, 0]), (2, [50, 0]), (3, [0, 50]), (4, [200, 25]), (5, [800, 800])]
+        result = access.report(self.net, homes, [], 135)
+        self.assertEqual(result["unattached_homes"], 1)
+        self.assertEqual(result["no_path"], 4)
+        self.assertEqual(sum(r["additional_after_previous"] for r in result["search_streets"]), 4)
+        self.assertEqual(result["search_streets"][0]["potential_homes"], 3)
+
+    def test_no_highway_shortcut(self):
+        rows = [[1, 1, 2, [0, 0], [100, 0], 0, 100]]
+        for name, flags in [
+            ("Highway", "Created"),
+            ("HighwayRamp", "Created"),
+            ("Basic Road", "Created, Flooded"),
+        ]:
+            self.assertEqual(list(access.live_edges(rows, {1: [1, name, flags]})), [])
+
+    def test_street_api_requires_one_paused_frame(self):
+        def read(name, *args):
+            if name == "state":
+                return next(states)
+            if name == "roads":
+                return dict(segments=[[1, 1, 2, [0, 0], [100, 0], 0, 100]])
+            if name == "roadinfo":
+                return dict(roads=[[1, "Basic Road", "Created", [1, 0], [-1, 0]]])
+            if name == "lines":
+                return dict(lines=[dict(type="Bus", stops=[[95, 0]])])
+            if name == "footprints":
+                return dict(buildings=[[8, "Home", [5, 0], 1, 1, 0, "Residential"]])
+            self.fail(name)
+
+        with patch.object(assistant_tools, "reader", return_value=read):
+
+            def check():
+                return assistant_tools.city_coverage(
+                    "a", box=[0, -1, 20, 1], radius=100, metric="street"
+                )
+
+            states = iter([dict(paused=True, frame=8)] * 2)
+            self.assertEqual(check()["covered"], 1)
+            states = iter([dict(paused=True, frame=f) for f in (8, 9)])
+            self.assertRaises(ValueError, check)
+            states = iter([dict(paused=False, frame=8)])
+            self.assertRaises(ValueError, check)
+
+    def test_site_uses_its_actual_frontage(self):
+        # The point is closer to the parallel street, but the site fronts segment 1.
+        def read(name, *args):
+            if name == "sites":
+                return {"sites": [[50, 1, 1, [0, 30], 0]]}
+            return {"points": [[[0, 30], 0, True, True, True, True, 0]]}
+
+        homes = [[0, 0], [0, 50]]
+        sites = review.park_plan(
+            read,
+            {"catalog": [[9, "Regular Park", "ParkAI", 4, 4, 500, 20, True]]},
+            [[1, 1, 2, [0, 0], [200, 0], 0, 200]],
+            [],
+            homes,
+            {1: 0},
+            network=self.net,
+            homes=homes,
+            details={1: [1, review.TREES]},
+            schools=[[25, 0]],
+        )
+        self.assertEqual(sites[0]["extra_homes"], 2)
+        self.assertEqual(sites[0]["street_gain_400m"], 1)
+        self.assertTrue(sites[0]["school_within_200m"])
+        self.assertTrue(sites[0]["tree_frontage"])
+
+    def test_park_activation_and_parking_lots(self):
+        self.assertTrue(planning.is_park("dog-park-fence"))
+        self.assertTrue(planning.is_park("Regular Park"))
+        self.assertFalse(planning.is_park("Decoration Concrete Parking Lot 01"))
+        facilities = [
+            [11, "dog-park-fence", [25, 0], 1, "Created, Completed"],
+            [12, "Decoration Concrete Parking Lot 01", [50, 0], 1, "Created, Active"],
+        ]
+
+        def read(name, *args):
+            return {
+                "state": dict(paused=True, frame=1),
+                "services": dict(facilities=facilities),
+                "footprints": dict(buildings=[[8, "Home", [5, 0], 1, 1, 0, "Residential"]]),
+                "roads": dict(segments=[[1, 1, 2, [0, 0], [100, 0], 0, 100]]),
+                "roadinfo": dict(roads=[[1, "Basic Road", "Created", [1, 0], [-1, 0]]]),
+            }[name]
+
+        with patch.object(assistant_tools, "reader", return_value=read):
+            before = assistant_tools.city_coverage("a", "park", metric="street")
+            self.assertEqual(before["destinations"], 0)
+            self.assertEqual(before["inactive"]["building_ids"], [11])
+            facilities[0][4] += ", Active"
+            after = assistant_tools.city_coverage("a", "park", metric="street")
+            self.assertEqual(after["destinations"], 1)
+            self.assertEqual(after["covered"], 1)
+            self.assertNotIn("inactive", after)
+
+    def test_small_park_fits_when_regular_does_not(self):
+        def read(name, *args):
+            if name == "sites":
+                return {"sites": [[50, 1, 1, [0, 25], 0]] if args[0] == 2 else []}
+            return {"points": [[[0, 25], 0, True, True, True, True, 0]]}
+
+        svc = {"catalog": [
+            [1, "Regular Park", "ParkAI", 9, 8, 100000, 5000, True],
+            [2, "dog-park-fence", "ParkAI", 5, 5, 300000, 25000, True],
+        ]}
+        roads = [[1, 1, 2, [0, 0], [200, 0], 0, 200]]
+        sites = review.park_plan(
+            read, svc, roads, [], [[0, 0]], {1: 0}, network=self.net, homes=[[0, 0]]
+        )
+        self.assertEqual(sites[0]["asset"], 2)
+        self.assertEqual(sites[0]["street_gain_400m"], 1)
+        svc["catalog"][1][-1] = False
+        self.assertEqual(review.park_plan(read, svc, roads, [], [[0, 0]], {1: 0}), [])
+
+    def test_park_sequence_and_frontage(self):
+        sites = [
+            (dict(point=[0, 0], street_gain_400m=3), {1, 2, 3}),
+            (dict(point=[0, 200], street_gain_400m=3, tree_frontage=True), {1, 2, 4}),
+            (dict(point=[300, 0], street_gain_400m=2), {5, 6}),
+        ]
+        first, second = review.choose_parks(sites)
+        self.assertEqual(first["point"], [0, 200])
+        self.assertEqual(second["point"], [300, 0])
+        self.assertEqual(second["additional_after_previous_400m"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

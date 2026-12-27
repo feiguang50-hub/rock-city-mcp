@@ -1,38 +1,14 @@
-# Rock City MCP ｜ 让 AI 经营《都市天际线》一代
+# Rock City MCP
 
-[English](README.md) · [操作手册](PLAYBOOK.md) · [实测记录](docs/field-report.md) · [测试说明](TESTING.md)
+[English](README.md) · [下载源码](https://github.com/feiguang50-hub/rock-city-mcp/releases/latest) · [操作手册](PLAYBOOK.md) · [MIT 许可证](LICENSE)
 
-用中文问 AI 哪些居民区离公交站最远、哪些路段持续拥堵、现有供水还能撑多少人口。先读图和报价，设定预算后再施工，最后用相同的观测时长复查。
+用支持本地 MCP 的 AI 客户端经营 Windows 版《都市天际线》一代。载入存档后，Mod 在游戏里读取路网、建筑和车辆状态。AI 能在后台选址、修路、开公交、调整预算、另存进度，不用接管鼠标和键盘。
 
-![从 15,039 人到 20,196 人，三次平均交通流量分别为 92.1%、91.1% 和 93.1%](docs/growth.svg)
+我们在一座城市里从 15,039 人发展到 20,196 人，建第二城区时接通了三条跨区道路。期间有一次，填埋场库存从 85.5% 降到 82.9%，垃圾收运告警却从零增至三栋。这样的情况要先查车辆调度和告警位置，再决定是否继续转运。[查看这次实测](docs/field-report.md)。
 
-同一座城市里，持续高密度路段从 911 米增至 1,433 米，又降至 627 米。中途也遇到过垃圾库存下降、居民楼收运告警反而上升的情况。[查看实测条件与局限](docs/field-report.md)。
+首次连接已有城市，建议先用 **observe** 只读巡检。允许 AI 动工前，单独备份存档。源码包包含 Mod 源码，游戏、运行库和 AI 客户端需自备。
 
-[**下载 v1.4.0 正式源码**](https://github.com/feiguang50-hub/rock-city-mcp/releases/tag/v1.4.0) · Bridge 4.6 · [MIT 许可证](LICENSE) · [反馈问题](https://github.com/feiguang50-hub/rock-city-mcp/issues/new/choose)
-
-本项目由社区独立开发，项目自有代码和文档采用 MIT 许可证。游戏及第三方依赖沿用各自的许可条款。源码不含游戏文件、存档、运行时或编译好的 Mod。
-
-## 不装游戏也能试
-
-**直接看地图**　下载 [公交规划实验](https://github.com/feiguang50-hub/rock-city-mcp/releases/download/v1.4.0/route-lab.html)，用浏览器打开即可离线切换现状、A 线和 B 线。两个方案都是三个站。哪一个覆盖更多住宅？改用它会漏掉哪一栋？页面回放的是 MCP 在模拟小镇里返回的数据。
-
-**实际运行服务**　装有 uv 和 Git 时，在任意目录执行下面一条命令。首次运行需要联网下载依赖。
-
-~~~powershell
-uvx --python 3.13 --from git+https://github.com/feiguang50-hub/rock-city-mcp.git@v1.4.0 rock-city-mcp --tutorial
-~~~
-
-已下载源码包时，可在解压后的项目根目录将命令中的 Git 地址替换为点号。命令行体验用 `--tutorial`，运行后会自动退出。给 AI 客户端配置时用 `--demo`，可使用上面的版本地址或源码目录的绝对路径，见 [uvx 配置示例](docs/setup.md#start-with-uvx)。
-
-真实 MCP 客户端会在模拟小镇里调用 10 个只读工具。同样是三个站点，A 线覆盖 5 栋，B 线覆盖 7 栋，但 B 线会漏掉 4 号住宅。车库能建，线路还没解锁。试试你的 AI 能否发现这个限制。演示不需要模型密钥，也不会访问游戏。
-
-### 主分支新增双方案比较
-
-给 `city_bus_plan` 同时传入 `points` 和 `compare_points`，一次对比两条路线。两案沿用同一批住宅和已有站点。本例中，B 线比 A 线多覆盖 2 栋，其中新增 6、7、8 号住宅，同时失去 4 号住宅。返回值会分别列出两案独有的住宅总数及最多 8 个示例编号。
-
-在 6,000 栋住宅的模拟测试中，两案的本地规划耗时中位数由 1,099 毫秒降至 81 毫秒。测试不含游戏模拟、通信和模型推理。
-
-在主分支源码目录运行 `uvx --python 3.13 --from . rock-city-mcp --tutorial` 即可体验。[查看调用示例](docs/challenges.md) · [复现基准测试](TESTING.md#route-planning-benchmark)。正式版 v1.4.0 仍按两次独立规划运行。
+实际选址时，学校旁的空地放不下普通公园，刚好能放一座 5×5 的狗公园。公园启用后，沿街估算 400 米内的住宅从 456 栋增到 516 栋。[查看实测和交通变化](docs/field-report.md#testing-a-smaller-park-in-the-game)。
 
 ## Windows 源码安装
 
@@ -55,10 +31,16 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 
 服务在本机通过标准输入输出和文件通信，不监听网络端口。客户端可能把结果发给模型服务商。正常运行期间无需占用鼠标键盘，启动器、读档和部分弹窗仍需前台。第一次报价或写入后，该进程会持有写锁，其他新版客户端仍可观察。切换操作者前先关闭原写入进程，再重新检查城市。旧客户端和直接操作本机文件的程序不受这把锁限制。
 
+## 怎么找出绕路的小区
+
+在一座 20,196 人的城市里，有栋住宅距公交站直线约 72 米，沿街道走却估算要绕 433 米。全城 1,154 栋住宅按直线距离都在站点 250 米范围内，沿街道估算则有 189 栋超出范围。[复查方法和局限](docs/field-report.md#street-access)。
+
+使用主分支源码时，暂停城市，让 AI 用当前会话调用 `city_coverage(service="bus", metric="street", radius=400)`。先看绕行最远的住宅，再检查附近有没有人行捷径。工具会列出值得勘察的路段，选址、车辆调度和实际客流仍需在游戏内确认。v1.4.0 正式版只支持直线距离。
+
 ## 1.4 跨区经营
 
 - 暂停后用 city_expansion 查看各区住宅、就业建筑、公交和公园覆盖、跨界道路及可买地块。只查已购区用 compare=false。用 city_map 的 region 图层查看跨区路段密度和服务分布。新地块采样按 240 米间距估算，不能保证地块可建。购买后重新询价。
-- city_dispatch 提供收运或转运建议。游玩模式下 city_waste_cycle 能执行一次调度，再推进 5 至 30 秒并复查。转运可能持续到下轮，结束前检查 city_waste 的 emptying。保留至少一座填埋场收运。游戏自行分派车辆。
+- city_dispatch 提供收运或转运建议。主分支在收运告警清零后才建议开启新转运。游玩模式下 city_waste_cycle 能执行一次调度，再推进 5 至 30 秒并复查。转运可能持续到下轮，结束前检查 city_waste 的 emptying。保留至少一座填埋场收运。游戏自行分派车辆。
 - city_repairs 返回受损建筑、阻塞原因和原地重建价格。先另存，用原值向 city_repair 提交 building、build、cost_cents 和 frame。仅支持电杆和满足重建条件的单体公共设施。维修后检查管网、电网和实际运营。断线要单独重接。
 
 ## 长期规划
@@ -73,7 +55,7 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 - 日常查询用 city_review。暂停时加 detail="plan" 查看绿化、站点和公园覆盖。单次快照不会建议扩容。
 - 采样用 city_watch，传入当前 session、seconds=24、wait=true、report="plan"。改造后先等车流恢复，再用相同参数复测。只需简短结果则用 report="pulse"。工具内部仍会向游戏发出多次读取。
 - 持续高密度指至少 3 个不同帧的样本中有三分之二或以上密度达到 70。推荐排除已绿化路段、受保护道路和站点附近路段。观察均值与高密度总长，防止拥堵转移。密度不能直接换算成通勤时间。
-- 林荫路候选优先连接现有树带、学校、公园与住宅。公园收益按新增直线 250 米内住宅栋数估算，各方案收益不能直接相加。无合适用地会返回空列表。报价和施工仍需分开调用。
+- 林荫路候选优先连接现有树带、学校、公园与住宅。主分支会检查普通公园和已解锁的 5×5 狗公园，按 400 米沿街新增住宅数排序，第二处会扣掉与第一处重复的住宅。同等收益时优先考虑学校和林荫路。原先的 250 米直线指标保留作对照。新公园要等游戏启用后才计入覆盖。无合适用地会返回空列表。报价和施工仍需分开调用。
 
 ## Bridge 4.6 功能
 
@@ -133,7 +115,7 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 | 需求 | 工具 | 结果如何使用 |
 |---|---|---|---|
 | 经营体检 | city_health | 查看水、电、污水、学位余量、报警、公交和财政，配合 city_watch 对比 |
-| 公交、学校、公园覆盖 | city_coverage | 查看住宅到最近目标的直线距离及最远缺口。box 按最小 X、最小 Z、最大 X、最大 Z 排列 |
+| 公交、学校、公园覆盖 | city_coverage | 默认使用直线距离。暂停后可选 metric="street" 排查沿街绕行。box 按最小 X、最小 Z、最大 X、最大 Z 排列 |
 | 公交线路 | city_bus_plan | 提供顺序途经点，对比同一批住宅的预计覆盖，把 stops 交给 city_bus_preview |
 | 学校等设施选址 | city_site_plan | 输入本局已解锁的资产编号和目标位置，候选地已检查水电、排污、用地和水污染，再单独报价 |
 | 片区划分 | city_zone_plan | 从矩形区域选出具备基础服务的街区，返回的 items 交给 city_zone_batch 预检 |

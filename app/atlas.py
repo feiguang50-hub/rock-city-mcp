@@ -3,6 +3,7 @@ import math,io,os
 from collections import Counter
 from functools import lru_cache
 from city import request
+from planning import is_park
 
 def view(data,center=None,span=0):
     if center is not None:
@@ -27,6 +28,10 @@ def capture(session,center=None,span=0,grid=0,detail=True,regional=False):
     if regional:
         d['tiles']=get('tiles')['tiles']
         d['waste']=get('waste')['sites']
+        d['active_parks'] = [
+            row[2] for row in get('services')['facilities']
+            if is_park(row[1]) and 'Active' in row[4].split(', ')
+        ]
     if detail:
         ids=[r[0] for r in d['roads'] if math.dist(r[3],(cx,cz))<w*.72+r[6] or not center]
         for i in range(0,len(ids),64):
@@ -40,6 +45,7 @@ def capture(session,center=None,span=0,grid=0,detail=True,regional=False):
             d['samples']+=get('survey',*(f'{v:.1f}' for pair in points[i:i+32] for v in pair))['points']
     end=get('state')
     d['end']=end['frame']
+    d['paused_capture'] = s['paused'] and end['paused']
     if s['paused'] and end['frame']!=s['frame']:raise RuntimeError('City resumed during capture, refresh')
     return d
 
@@ -200,7 +206,7 @@ def render(d,layer):
             if line['type']=='Bus':
                 for p in line['stops']:dot(p,5,legend[1][0])
         for b in buildings:
-            if any(name in b[1] for name in ('School','University',' Park')):dot(b[2],7,legend[2][0])
+            if is_park(b[1]) or any(name in b[1] for name in ('School','University')):dot(b[2],7,legend[2][0])
         for site in d['waste']:dot(site['xz'],9,legend[4 if site['processing'] else 3][0],'white',2)
         for a in d['alerts']:
             if any('Garbage' in v for v in a[4:]):dot(a[2],10,None,'#d43b50',3)

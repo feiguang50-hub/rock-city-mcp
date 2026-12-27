@@ -3,7 +3,8 @@
 from collections import Counter, defaultdict
 from math import dist
 from statistics import mean
-from planning import bus_points, chunks, survey
+from planning import is_park, bus_points, chunks, survey
+from access import Streets, live_edges
 
 TREES = "Basic Road Decoration Trees"
 FOUR = "Small 4 Lane Road"
@@ -76,6 +77,7 @@ def traffic(rows, details, stops, history, target):
     n = len(frames)
     if not n:
         raise ValueError("Need at least one reading")
+    degree = Counter(node for row in rows for node in row[1:3])
     node_load = defaultdict(list)
     positions = {}
     hot = {}
@@ -100,7 +102,9 @@ def traffic(rows, details, stops, history, target):
         else:
             protected.append(i)
     nodes = sorted(
-        node_load, key=lambda k: (len(node_load[k]), sum(hot[i] for i in node_load[k])), reverse=True
+        (k for k in node_load if degree[k] >= 3 and len(node_load[k]) >= 2),
+        key=lambda k: (len(node_load[k]), sum(hot[i] for i in node_load[k])),
+        reverse=True,
     )
     runs = []
     if n >= 3 and target is not None:
@@ -132,8 +136,18 @@ def traffic(rows, details, stops, history, target):
         dense_m=round(dense_m),
         dense_segments=len(hot),
         excluded=len(protected),
+        busiest_excluded=[
+            dict(
+                segment=i, mean_density=round(hot[i], 1),
+                road=details[i][1] if i in details else None,
+                stop_flag=bool({"StopLeft", "StopRight", "StopAll"} & set(details[i][2].split(", ")))
+                if i in details else None,
+            )
+            for i in sorted(protected, key=hot.get, reverse=True)[:3]
+        ],
         junctions=[
-            dict(point=positions[k], legs=len(node_load[k])) for k in nodes[:3] if len(node_load[k]) >= 2
+            dict(point=positions[k], legs=len(node_load[k]), total_legs=degree[k])
+            for k in nodes[:3]
         ],
         target=target,
         upgrades=[x for _, x in sorted(runs, key=lambda v: -v[0])[:3]],
@@ -152,52 +166,114 @@ def eligible(r, details, stops):
     return dist(r[3], r[4]) >= 16 and all(point_gap(p, r[3], r[4]) > 16 for p in stops)
 
 
-def park_plan(read, svc, rows, parks, unserved, peak):
-    asset = next((r for r in svc["catalog"] if r[1] == "Regular Park" and r[7]), None)
-    if not asset or not unserved:
+def park_plan(read, svc, rows, parks, unserved, peak, *, network=None, homes=(), details=None, schools=()):
+    assets = [
+        r for r in svc["catalog"]
+        if r[1] in ("Regular Park", "dog-park-fence") and r[2] == "ParkAI" and r[7]
+    ]
+    if not assets:
+        return []
+    street_homes = {}
+    school_links = []
+    if network:
+        current = network.distances([network.attach(p) for p in parks], limit=400)
+        for i, p in enumerate(homes):
+            link = network.attach(p)
+            if link is not None and current(link) > 400:
+                street_homes[i] = link
+        school_links = [network.attach(p) for p in schools]
+    demand_points = [homes[i] for i in street_homes] if network else unserved
+    if not demand_points:
         return []
     # Use a coarse count of unserved homes to avoid expensive per-road surveys on whole maps.
-    bins = Counter((round(x / 100), round(z / 100)) for x, z in unserved)
+    bins = Counter((round(x / 100), round(z / 100)) for x, z in demand_points)
     demand = sorted(bins, key=bins.get, reverse=True)[:120]
 
     def priority(r):
         p = midpoint(r)
         return sum(bins[x, z] for x, z in demand if dist(p, (100 * x, 100 * z)) <= 260)
 
-    roads = [r for r in rows if peak[r[0]] < 70]
+    roads = [r for r in rows if peak[r[0]] < 70 and (not network or r[0] in network.ends)]
     ids = [r[0] for r in sorted(roads, key=priority, reverse=True)[:144] if priority(r)]
-    sites = [v for g in chunks(ids, 48) for v in read("sites", asset[0], *g)["sites"]]
+    candidates = []
+    for asset in assets:
+        sites = [v for g in chunks(ids, 48) for v in read("sites", asset[0], *g)["sites"]]
+        candidates.extend(park_sites(
+            read, sites, asset, parks, unserved, demand_points, network, street_homes,
+            school_links, details,
+        ))
+    return choose_parks(candidates)
+
+
+def park_sites(read, sites, asset, parks, unserved, demand_points, network, street_homes, school_links, details):
     ranked = []
     for row in sites:
         p = row[3]
         if any(dist(p, q) < 180 for q in parks):
             continue
-        gain = sum(dist(p, q) <= 250 for q in unserved)
+        gain = sum(dist(p, q) <= (400 if network else 250) for q in demand_points)
         if gain:
             ranked.append((gain, row))
+    # Give different neighbourhoods a chance before surveying adjacent sites.
     unique = []
-    for gain, r in sorted(ranked, key=lambda pair: -pair[0]):
-        if all(dist(r[3], v[3]) >= 24 for v in unique):
-            unique.append(r)
-        if len(unique) >= 64:
-            break
-    options = []
+    ranked.sort(key=lambda pair: -pair[0])
+    for separation in (150, 24):
+        for _, row in ranked:
+            if len(unique) >= 64:
+                break
+            if all(dist(row[3], v[3]) >= separation for v in unique):
+                unique.append(row)
+    candidates = []
     for b, o, k, p, _ in survey(read, unique, 3):
-        if any(dist(p, s["point"]) < 150 for s in options):
-            continue
-        options.append(
-            dict(
-                asset=asset[0],
-                block=b,
-                offset=o,
-                point=p,
-                cost_cents=asset[5],
-                extra_homes=sum(dist(p, q) <= 250 for q in unserved),
-            )
+        site = dict(
+            asset=asset[0], name=asset[1], block=b, offset=o, segment=k, point=p, cost_cents=asset[5],
+            extra_homes=sum(dist(p, q) <= 250 for q in unserved),
         )
-        if len(options) >= 2:
+        if network:
+            link = network.attach(p, segment=k)
+            if link is None:
+                continue
+            reach = network.distances([link], limit=400)
+            served = {i for i, home in street_homes.items() if reach(home) <= 400}
+            site.update(
+                street_gain_400m=len(served),
+                tree_frontage=(details or {}).get(k, [None, None])[1] == TREES,
+                school_within_200m=any(reach(s) <= 200 for s in school_links),
+            )
+        else:
+            served = {i for i, q in enumerate(unserved) if dist(p, q) <= 250}
+        if served:
+            candidates.append((site, served))
+    return candidates
+
+
+def choose_parks(candidates):
+    """Pick at most two sites. Use the second site only for additional coverage."""
+    served = set()
+    selected = []
+    for _ in range(2):
+        choices = []
+        for site, reach in candidates:
+            if any(dist(site["point"], s["point"]) < 150 for s in selected):
+                continue
+            gain = len(reach - served)
+            if not gain:
+                continue
+            # Prefer school and tree frontages when the same number of homes benefit.
+            key = (
+                gain, site.get("school_within_200m", False),
+                site.get("tree_frontage", False), -site.get("cost_cents", 0),
+            )
+            choices.append((key, site, reach))
+        if not choices:
             break
-    return options
+        key, site, reach = max(choices, key=lambda x: x[0])
+        chosen = dict(site)
+        if "street_gain_400m" in site:
+            chosen["additional_after_previous_400m"] = key[0]
+        selected.append(chosen)
+        served.update(reach)
+    return selected
 
 
 def landscape(rows, details, stops, peak, homes, anchors, target):
@@ -280,12 +356,17 @@ def plan(read, history=()):
     anchors = [
         (r[1], r[2])
         for r in svc["facilities"]
-        if ("School" in r[1] or "Park" in r[1]) and "Active" in r[4].split(", ")
+        if ("School" in r[1] or is_park(r[1])) and "Active" in r[4].split(", ")
     ]
-    parks = [p for name, p in anchors if "Park" in name]
+    parks = [p for name, p in anchors if is_park(name)]
     unserved = [p for p in homes if all(dist(p, q) > 250 for q in parks)]
     trees = landscape(rows, details, stops, peak, homes, anchors, types.get(TREES))
-    options = park_plan(read, svc, rows, parks, unserved, peak)
+    network = Streets(live_edges(rows, details))
+    options = park_plan(
+        read, svc, rows, parks, unserved, peak,
+        network=network, homes=homes, details=details,
+        schools=[point for name, point in anchors if "School" in name],
+    )
     end = read("state")
     if not end["paused"] or end["frame"] != s["frame"]:
         raise ValueError("Frame changed, review again")

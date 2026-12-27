@@ -37,17 +37,54 @@ def city_coverage(
     service: Literal["bus", "primary", "secondary", "park"] = "bus",
     box: Box | None = None,
     radius: int = 250,
+    metric: Literal["direct", "street"] = "direct",
 ) -> dict:
-    """Residential building centres within radius metres of destinations. Box [minX,minZ,maxX,maxZ] restricts homes only. Straight line, no walking routes or seat check. Schools use vanilla names, parks by name."""
+    """Count residential centres within radius metres. Box [minX,minZ,maxX,maxZ] filters homes only. Default direct. Use street while paused to flag detours via shared road nodes. Excludes footpaths, crossing rules and capacity."""
+    planning.check_box(box)
+    if not 10 <= radius <= 2000:
+        raise ValueError("Use a 10-2000 m service radius")
     read = reader(session)
+    if metric == "street":
+        start = read("state")
+        if not start["paused"]:
+            raise ValueError("Street comparisons require a paused city")
+    elif metric != "direct":
+        raise ValueError("Choose direct or street")
+    inactive = []
     if service == "bus":
         points = planning.bus_points(read("lines")["lines"])
     else:
-        name = {"primary": "Elementary School", "secondary": "High School", "park": "Park"}[service]
-        points = [
-            f[2] for f in read("services")["facilities"] if name in f[1] and "Active" in f[4].split(", ")
-        ]
-    return planning.coverage(read("footprints")["buildings"], points, radius, box)
+        name = {"primary": "Elementary School", "secondary": "High School"}.get(service)
+        points = []
+        for f in read("services")["facilities"]:
+            matches = planning.is_park(f[1]) if service == "park" else name in f[1]
+            if matches and "Active" in f[4].split(", "):
+                points.append(f[2])
+            elif matches:
+                inactive.append(f[0])
+    buildings = read("footprints")["buildings"]
+    if metric == "direct":
+        return planning.coverage(buildings, points, radius, box)
+
+    import access
+
+    rows = read("roads")["segments"]
+    details = {
+        v[0]: v for chunk in planning.chunks(rows, 64)
+        for v in read("roadinfo", *(r[0] for r in chunk))["roads"]
+    }
+    end = read("state")
+    if not end["paused"] or end["frame"] != start["frame"]:
+        raise ValueError("Simulation changed during street capture. Inspect and retry while paused.")
+    homes = [(b[0], b[2]) for b in buildings if b[6] == "Residential" and planning.inside(b[2], box)]
+    network = access.Streets(access.live_edges(rows, details))
+    result = dict(access.report(network, homes, points, radius), frame=start["frame"], service=service)
+    if inactive:
+        result["inactive"] = dict(
+            count=len(inactive), building_ids=inactive[:8],
+            check="Excluded from coverage. Newly built sites may need simulation time to activate.",
+        )
+    return result
 
 
 def city_bus_plan(

@@ -22,6 +22,14 @@ async def test():
         point = roads[0][3] if roads else [0, 0]
         for name in ("city_health", "city_coverage", "city_corridors"):
             await call(name, session=sid)
+        if s["paused"]:
+            for service in ("park", "bus"):
+                street = json.loads((await call(
+                    "city_coverage", session=sid, service=service, metric="street", radius=400
+                )).text)
+                assert street["frame"] == s["frame"]
+                assert street["covered"] <= street["straight_covered"] <= street["homes"]
+                print(service, street["covered"], street["straight_covered"], street["detours"])
         for layer in ("land", "traffic", "terrain", "services"):
             t = time.monotonic()
             a = dict(center=point, span=600) if layer == "traffic" else {}

@@ -1,6 +1,15 @@
 # Changes
 
-## Unreleased · 1.5.0.dev1
+## Unreleased · 1.5.0.dev2
+
+- Compare direct distances and connected street access for stops, schools and parks with city_coverage. Check specific detours and search for missing service near unserved homes.
+- Rank park sites by additional homes within 400 m along streets. Break ties by school proximity and tree-lined frontage. Avoid counting the same home twice in a sequence.
+- Include unlocked 5×5 dog parks when a larger park cannot fit. Report inactive sites separately in street coverage and exclude parking lots.
+- Distinguish junctions from two connected street segments. List the busiest roads excluded from automatic upgrade suggestions.
+- Hold new landfill transfers while any building has a garbage warning.
+- Export street endpoints and typed bus stops for [local replay](TESTING.md#street-access-replay).
+
+## 1.5.0.dev1
 
 - Compare two bus proposals with one optional `compare_points` argument. See net change, homes unique to either proposal and example building IDs. Existing single-route calls keep the same result structure.
 - Share road, stop and residential data between proposals. Skip distant stops during exact nearest-stop searches. See the [reproducible benchmark](TESTING.md#route-planning-benchmark).

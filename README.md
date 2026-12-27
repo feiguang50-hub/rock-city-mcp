@@ -1,50 +1,12 @@
 # Rock City MCP
 
-[中文说明](README.zh-CN.md) · [Agent handbook](PLAYBOOK.md) · [Field report](docs/field-report.md) · [Contributing](CONTRIBUTING.md) · [Checks](https://github.com/feiguang50-hub/rock-city-mcp/actions/workflows/ci.yml)
+[中文说明](README.zh-CN.md) · [Download source](https://github.com/feiguang50-hub/rock-city-mcp/releases/latest) · [Agent handbook](PLAYBOOK.md) · [MIT](LICENSE)
 
-**Give an AI agent a city to manage in Cities: Skylines 1.** Ask where buses miss homes, which roads stay busy or whether the water supply can support another district. Inspect the evidence, set a budget and let the agent make one change at a time.
+Rock City connects a local MCP client to **Cities: Skylines 1** on Windows. A C# mod reads the running city and submits work to the simulation thread. The agent can inspect roads, compare service coverage, place buildings, build transit lines and save a new checkpoint. Your mouse and keyboard stay free while the city is loaded.
 
-![Three traffic samples from a city growing from 15,039 to 20,196 residents. Average flow dipped to 91.1% and recovered to 93.1%.](docs/growth.svg)
+In a [playthrough from 15,039 to 20,196 residents](docs/field-report.md), the city added a second district and three street connections across the boundary. The tricky part was waste collection. Emptying a landfill brought the storage figure down while complaints rose from zero to three. Check the trucks and the affected blocks before ordering another transfer.
 
-[What the numbers hide](docs/field-report.md) · A transfer reduced landfill inventory while more buildings went without collection. The report includes the sampling method and the limits of this single playthrough.
-
-[**Download v1.4.0**](https://github.com/feiguang50-hub/rock-city-mcp/releases/tag/v1.4.0) · Bridge 4.6 · [MIT](LICENSE) · [Report a bug](https://github.com/feiguang50-hub/rock-city-mcp/issues/new/choose)
-
-Rock City MCP is an independent community project. The MIT license covers the project's own code and documentation. The game and third-party dependencies retain their own terms. No game files, saves, model or Python runtime are bundled.
-
-## Try the bus challenge
-
-**No installation** · Download [Route Lab](https://github.com/feiguang50-hub/rock-city-mcp/releases/download/v1.4.0/route-lab.html) and open it in a browser. Switch between today, A and B. Each route has three stops. Which one reaches more homes, and which building loses service if you switch? This is a self-contained replay of synthetic MCP results.
-
-**Run the server** · No game or AI account required.
-
-With [uv](https://docs.astral.sh/uv/) and Git installed, run the tagged version from any directory
-
-~~~sh
-uvx --python 3.13 --from git+https://github.com/feiguang50-hub/rock-city-mcp.git@v1.4.0 rock-city-mcp --tutorial
-~~~
-
-From an extracted source ZIP, replace the Git URL with a dot and run in the project root. To connect an AI client, use [the uvx configuration](docs/setup.md#start-with-uvx) with an absolute checkout path and `--demo`. Use `--tutorial` only for the terminal tour.
-
-A local client starts the server and exercises **10 read-only tools** against a synthetic town. No API key or game install is needed. The first run downloads dependencies. The example uses the same planners as a live city.
-
-~~~text
-Sandbox | 24 residents
-  Homes within 40 m        0/8 now, 5/8 on A, 7/8 on B
-  Stops per route          3
-  Depot buildable          True
-  Bus lines unlocked       False
-~~~
-
-Route B reaches two more homes overall but misses building 4. The city can build a depot, but it cannot open the line yet. A good agent should explain why it would wait. The [JavaScript client](examples/compare.mjs) independently checks the Python planner's results against the map. To explore interactively, use the demo configuration below and try [the three-stop challenge](docs/challenges.md).
-
-### Compare two routes in one call on main
-
-Which homes would **lose** service if you chose the route with higher coverage? Pass `compare_points` to `city_bus_plan` to test both proposals on the same homes and existing stops. For the example above, B adds homes 6, 7 and 8 but misses home 4. One number alone hides that trade-off.
-
-On a synthetic district of 6,000 homes, the two proposals took 81 ms to evaluate together, down from 1,099 ms in two separate v1.4.0 calls. These are local planner timings. [Try the paired request](docs/challenges.md) · [Reproduce the benchmark](TESTING.md#route-planning-benchmark)
-
-Run `uvx --python 3.13 --from . rock-city-mcp --tutorial` inside a checkout of main to try this development feature. The tagged v1.4.0 tour runs two separate proposals.
+Start in **observe** on an existing city. Back up your save before enabling edits. The source release includes the Mod source. You supply the game, its assemblies and the MCP client.
 
 ## Connect your own city
 
@@ -75,6 +37,16 @@ On Windows, `setup.cmd` is a shortcut for the same command and accepts the same 
 
 > Verify the city, pause and save a new checkpoint. Find a persistently busy corridor. Quote one small upgrade within my budget. Apply once, inspect partial results and compare equal traffic windows after the traffic settles. Pause again and report spending, alerts and any displaced congestion.
 
+## Check the walk to a bus stop
+
+A stop on the next block can be 72 metres away across the back of a building and over 430 metres away along the street. We found that case when replaying a city of 20,196 residents. Of 1,154 homes inside a 250 m circle around a stop, 189 were outside that distance by street. [Method and limits](docs/field-report.md#street-access).
+
+On the development branch, pause the city and ask the agent to call `city_coverage(service="bus", metric="street", radius=400)` with the current session. Inspect the largest detours and check the street on the ground before changing a route. The estimate omits independent footpaths and crossing rules. The v1.4.0 release only measures direct distance.
+
+## What fit on a school street
+
+The regular park needed nine cells of frontage. A dog park needed five. After the smaller park opened, 60 more residential buildings were within an estimated 400 m along streets. The [live test](docs/field-report.md#testing-a-smaller-park-in-the-game) includes the cost, the activation delay and what happened to traffic.
+
 ## How it works
 
 ~~~text
@@ -86,8 +58,8 @@ The bridge reads the running simulation and submits work on the simulation threa
 
 - **Observe first.** Direct server invocation defaults to read-only. Use `rockcity://guide` or the `play_city(goal)` prompt for session rules.
 - **Protect the save.** One cooperating process holds write access after its first preview or mutation. Another can keep reading. After a timeout inspect the actual city before deciding what to do. Batches can finish partially.
-- **Interpret the metrics.** Coverage counts buildings by straight-line distance. Density is a sampled signal. A planned link can fail game-side checks. Money is integer cents and coordinates are `[x,z]` metres.
+- **Interpret the metrics.** Coverage counts buildings. Direct distance is the default. Density is a sampled signal. A planned link can fail game-side checks. Money is integer cents and coordinates are `[x,z]` metres.
 
 [Setup & troubleshooting](docs/setup.md) · [Architecture](docs/architecture.md) · [Testing](TESTING.md) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
 
-Have a counterexample? A small synthetic city where a reasonable-looking plan fails makes a useful [contribution](CONTRIBUTING.md).
+Rock City MCP is an independent community project. The [MIT license](LICENSE) covers its original code and documentation. The game and third-party dependencies retain their own terms.

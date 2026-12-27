@@ -48,11 +48,11 @@ elif READ_ONLY:
 Call city_start first. Stop if ready is false. Verify the city and pass its session to each planner. Reinspect after a reload. Coordinates are [x,z] metres. Cash is in cents.
 Start with city_review. For warnings and spare capacity use city_health. While paused, city_horizon(target) estimates bottlenecks and city_expansion(compare=false) checks districts.
 Use city_map(layer="traffic") and city_corridors for busy streets. A snapshot does not prove delay. Use city_nearby(point) to inspect access. Report uncertainty when the simulation is moving.
-For transit, inspect city_bus_status and city_coverage(service="bus"). Compare two 3-24 stop proposals in one city_bus_plan call with points and compare_points at the same radius. Check snapped stops, projected home counts and difference. These are straight-line distances. No route or ridership is guaranteed.
+Use city_coverage(metric="street") while paused to check detours to parks and stops. For transit inspect city_bus_status. Compare two 3-24 stop proposals in one city_bus_plan call with points and compare_points at the same radius. Check snapped stops, projected home counts and difference. These are straight-line distances. No route or ridership is guaranteed.
 Use city_dispatch for waste pressure and city_repairs to inspect damage. Report observations, a recommendation and unresolved risks. Do not claim changes or spend funds."""
 elif FOCUS:
     GUIDE = """Call city_start, verify city and pause. Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts. Evaluate crossings via city_expansion(compare=false). Inspect city_repairs and checkpoint before city_repair. Switch to play for city_waste_cycle.
-Density >=70 in at least two thirds of observations indicates sustained load, not delay. Park gains count homes within 250 m, not walking paths.
+Density >=70 in at least two thirds of observations indicates sustained load, not delay. Park plans report direct reach at 250 m and estimated street reach at 400 m when available.
 Checkpoint via city_save_as. Preview one group via city_road_batch_preview(segments,target), inspect price, commit once with city_road_batch_apply(ticket,max_cents=total_cents). Check stop, uncertain and new IDs.
 For parks use city_service_preview(asset,block,offset) then city_build_apply. Inspect the site on city_map. After upgrades let traffic settle before repeating an equal window. Never replay ambiguous writes. Use city_save_status for saves and city_review for brief updates. Switch to play for other construction."""
 
@@ -116,7 +116,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.5.0.dev1",
+        package="1.5.0.dev2",
         bridge="4.6",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),
@@ -421,7 +421,7 @@ def city_expansion(session: str, compare: bool = True) -> dict:
 
 @expose
 def city_dispatch(session: str) -> dict:
-    """Read garbage buffers and affected buildings. Pass action to city_emptying in play, watch 20-40s then reassess. Transfers can change destination. No vehicle routing override."""
+    """Read garbage buffers and affected buildings. New transfers wait for zero collection warnings. Pass action to city_emptying in play, watch 20-40s then reassess. Transfers can change destination. No vehicle routing override."""
     with control:
         read = assistants.reader(session)
         rows = read("utilities")["sites_and_alerts"]
@@ -515,7 +515,7 @@ def city_district_plan(
 
 @expose
 def city_review(session: str, detail: Literal["pulse", "plan"] = "pulse") -> dict:
-    """Short operational summary. Paused plan adds park sites and tree links. Counts residential centres in a 250m radius. For persistent traffic proposals use city_watch(wait=true,report="plan"). Always preview before edits."""
+    """Short operational summary. Paused plan adds park sites and tree links. Counts homes in a 250m radius. Park options include additional 400m street reach after prior selections. For persistent traffic proposals use city_watch(wait=true,report="plan"). Always preview before edits."""
     with control:
         read = assistants.reader(session)
         return review.plan(read) if detail == "plan" else review.pulse(read)

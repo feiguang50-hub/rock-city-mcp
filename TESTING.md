@@ -43,6 +43,12 @@ A Windows run with 6,000 synthetic residential buildings, 4,096 roads, 240 exist
 
 This is a deterministic planner workload. It excludes game simulation, file transport, server startup and model inference. No claim about live game speed or token cost follows from these measurements.
 
+## Street access replay
+
+Run `python examples/street_access.py PATH_TO_DATA_JSON --radius 400` on a local export captured while paused. A new full-city export includes node IDs for the filtered street graph, active park locations and bus stops separated from other transit. Old atlases require explicit `--legacy`. Use that switch only for a bus-only snapshot. Legacy replay joins identical endpoints and cannot filter highways or road flags. Older exports use park names alone and cannot verify operating status.
+
+The street calculation follows sampled centreline curves in either direction. It projects each building centre or stop to its nearest street within 64 m, including the lateral distance. A proposed park uses its actual candidate frontage. The search tests uncovered streets at their midpoints. Each successive gain excludes previously reached homes. The midpoint cannot guarantee a usable curb, land availability or line service. A route through the game's pedestrian network can differ considerably.
+
 ## Optional local replay
 
 Use two atlas data.json files for the same city containing bus stops only. The atlas format does not retain transport types. The first file supplies the residential cohort. The second supplies replacement stops. Optionally append minX minZ maxX maxZ in metres.

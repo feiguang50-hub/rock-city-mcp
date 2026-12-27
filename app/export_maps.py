@@ -1,5 +1,6 @@
 """Create a self-contained, offline atlas in a fresh directory."""
 from atlas import *
+from access import live_edges
 from pathlib import Path
 import argparse,base64,json
 def export(d,folder):
@@ -14,6 +15,15 @@ def export(d,folder):
     info=dict(city=s['city'],frame=s['frame'],end=d['end'],date=s['date'],view=d['view'],
               buildings=[b for b in d['buildings'] if useful(b)],roads=[[r[0],r[5],path(d,r)] for r in d['roads']],
               stops=[[l['number'],i+1,p] for l in d['lines'] for i,p in enumerate(l['stops'])],alerts=d['alerts'])
+    if "active_parks" in d:
+        info["active_parks"] = d["active_parks"]
+    if "paused_capture" in d:
+        info["paused_capture"] = d["paused_capture"]
+    if len(d["details"]) == len(d["roads"]):
+        info["street_nodes"] = [
+            [segment, a, b] for segment, a, b, _ in live_edges(d["roads"], d["details"])
+        ]
+    info["bus_stops"] = [p for line in d["lines"] if line["type"] == "Bus" for p in line["stops"]]
     (folder/'data.json').write_text(json.dumps(info,ensure_ascii=False),encoding='utf-8')
     html=Path(__file__).with_name('atlas.html').read_text(encoding='utf-8-sig')
     html=html.replace('/*DATA*/',json.dumps([info,images],ensure_ascii=True).replace('<',r'\u003c'))

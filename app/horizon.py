@@ -3,7 +3,7 @@
 from math import ceil, dist, cos, sin
 from fractions import Fraction
 from datetime import date
-from planning import clear, bus_points, survey
+from planning import is_park, clear, bus_points, survey
 from review import point_gap
 
 UTILITIES = ("power", "water", "sewage")
@@ -137,7 +137,7 @@ def plan(read, target, reserve, previous):
     svc = read("services")
     result = project(s, svc, target, reserve, previous)
     stops = bus_points(snap["transit"]["lines"])
-    parks = [a[2] for a in svc["facilities"] if "Park" in a[1] and "Active" in a[4].split(", ")]
+    parks = [a[2] for a in svc["facilities"] if is_park(a[1]) and "Active" in a[4].split(", ")]
     density = {a[0]: a[5] for a in snap["traffic"]["segments"]}
     free = [a for a in read("blocks")["blocks"] if a[4]]
     buildings = read("footprints")["buildings"]
