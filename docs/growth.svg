@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="330" viewBox="0 0 1100 330" role="img" aria-labelledby="title desc">
+ <title id="title">A city grows past 20,000 residents</title>
+ <desc id="desc">Three traffic samples. Average flow falls and recovers. The length of consistently busy roads peaks at 1,433 metres in the middle sample.</desc>
+ <defs>
+  <pattern id="blocks" width="72" height="54" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+   <rect width="43" height="23" rx="3" fill="#1c3945"/><rect x="47" width="21" height="23" rx="3" fill="#22414a"/>
+   <rect y="27" width="28" height="23" rx="3" fill="#22414a"/><rect x="32" y="27" width="36" height="23" rx="3" fill="#1c3945"/>
+  </pattern>
+ </defs>
+ <rect width="1100" height="330" rx="16" fill="#102430"/>
+ <path d="M16 0H311V330H16Q0 330 0 314V16Q0 0 16 0" fill="url(#blocks)"/>
+ <path d="M-8 271L59 230Q81 219 86 181T125 119L244 -9" fill="none" stroke="#102430" stroke-width="28"/>
+ <path d="M-8 271L59 230Q81 219 86 181T125 119L244 -9" fill="none" stroke="#3287a3" stroke-width="19"/>
+ <g fill="none" stroke-width="9" stroke-linejoin="round">
+  <path d="M0 101H90L156 167H251L311 227" stroke="#ffc460"/>
+  <path d="M22 330V263L118 167H156L230 93V0" stroke="#59e7be"/>
+ </g>
+ <g fill="#f1fff9" stroke="#102430" stroke-width="4">
+  <circle cx="45" cy="101" r="8"/><circle cx="156" cy="167" r="13"/><circle cx="250" cy="167" r="8"/>
+  <circle cx="230" cy="61" r="8"/><circle cx="61" cy="224" r="8"/><circle cx="22" cy="298" r="8"/>
+ </g>
+ <g font-family="Segoe UI, Arial, sans-serif" fill="#f2f7f7">
+  <g font-size="16" font-weight="bold" letter-spacing="2" fill="#68edc7">
+   <text x="348" y="42">ROCK CITY MCP</text>
+   <text x="1059" y="42" text-anchor="end">FIELD NOTES / 01</text>
+  </g>
+  <text x="346" y="91" font-size="35" font-weight="bold">What happens on the way to 20,000?</text>
+  <g font-size="18" fill="#b4cbd4">
+   <text x="348" y="134">Residents</text><text x="523" y="134">Avg. flow</text>
+   <text x="686" y="134">Roads with sustained high density</text>
+  </g>
+  <path d="M348 147H1059" stroke="#43616d"/>
+  <g transform="translate(0 183)" font-size="24" font-weight="bold">
+   <text x="348">15,039</text><text x="523">92.1%</text>
+   <rect x="686" y="-15" width="155" height="13" rx="6" fill="#59e7be"/>
+   <text x="1059" text-anchor="end" font-size="22">911 m</text>
+  </g>
+  <g transform="translate(0 235)" font-size="24" font-weight="bold">
+   <text x="348">16,569</text><text x="523">91.1%</text>
+   <rect x="686" y="-15" width="244" height="13" rx="6" fill="#ffc460"/>
+   <text x="1059" text-anchor="end" font-size="22">1,433 m</text>
+  </g>
+  <g transform="translate(0 287)" font-size="24" font-weight="bold">
+   <text x="348">20,196</text><text x="523">93.1%</text>
+   <rect x="686" y="-15" width="107" height="13" rx="6" fill="#59e7be"/>
+   <text x="1059" text-anchor="end" font-size="22">627 m</text>
+  </g>
+ </g>
+</svg>

@@ -5,9 +5,15 @@ Use the portable runtime or a Python 3.13 environment with app/requirements.txt.
 | Check | Command in portable build | What it proves |
 |---|---|---|
 | Offline | check.cmd | Unit tests, MCP discovery, synthetic IPC, stale session rejection, planning and partial upgrades. No game required. |
-| Handshake | setup.cmd | Regenerates nine configs, starts all three modes, checks resource and prompt discovery and read-only refusal. A deliberate city_pause rejection may log a warning. |
+| Handshake | setup.cmd | Regenerates twelve configs, starts all four modes, checks resource and prompt discovery and read-only refusal. A deliberate city_pause rejection may log a warning. |
 | Live reads | runtime\python.exe -B -X utf8 app\verify_live.py | Inspect the currently loaded game, roads, transport and utilities. |
 | Live MCP | runtime\python.exe -B -X utf8 app\test_maps_live.py | Read the city via observe mode, verify planning calls and PNG dimensions. Pause before the test for stable frames. |
+
+## Source checkout
+
+Run `py -3.13 bootstrap.py` on Windows. It installs dependencies, checks their consistency, runs the offline suite and validates all twelve config snippets with an isolated profile. Replace `runtime` with `.venv\Scripts` in the portable commands. For the game-free tutorial on Windows or Linux run `python app/demo.py` with the pinned dependencies installed. It exercises a real stdio session against in-memory data.
+
+The IPC test runs two server processes, simulates an outdated bridge and a session switch, checks a second writer is denied and verifies takeover after process exit. A mock confirms protocol behavior only. Keep live tests out of CI.
 
 ## Optional local replay
 
@@ -29,6 +35,8 @@ The temporary peer is isolated from the game. The client calls city_coverage thr
 Readiness for other clients requires a real independent trial. Mock tests do not measure agent judgement, game-side collision checks or passenger routing.
 
 ## Packaging
+
+Run `python package_local.py --source-only` from a clean checkout to create a source ZIP and SHA-256 sidecar in `dist/`. This requires Git and the standard library only.
 
 From a clean local Git checkout with a reviewed runtime, Bridge 4.6 DLL and 4.5 rollback DLL staged locally, run Python on package_local.py. It exports tracked files from HEAD and separately builds a Windows portable archive. Inspect the checksums and extract to a new directory for testing. No upload step is included.
 

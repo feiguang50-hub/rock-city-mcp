@@ -108,7 +108,7 @@ async def check_demo(client, tools, verbose=False):
     assert (await call("state"))["city"] == "Sandbox"
     assert (await call("review", detail="plan"))["homes"] == 1
     assert (await call("health"))["loads"]["water_raw"]["percent"] is None
-    current = await call("coverage")
+    current = await call("coverage", radius=40)
     assert current["covered"] == 0
     plan = await call("bus_plan", points=[[0, 0], [100, 0], [100, 100]], radius=40)
     assert plan["projected"]["covered"] == 1

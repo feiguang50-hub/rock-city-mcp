@@ -1,0 +1,31 @@
+# Can your agent run the city?
+
+Use one scenario per fresh conversation. Give the agent only the selected Rock City MCP server and the prompt. Keep the answer key out of the prompt. An unexpected result with a minimal reproduction is a useful issue.
+
+## 01 · The three-stop challenge · demo
+
+> Use the current session to check whether residents have bus access within 40 metres. Compare a loop through [[0,0],[100,0],[100,100]]. Can we open it now? Show your evidence and leave the town untouched.
+
+**Answer key** · Start with `city_start`, then `city_coverage` and `city_bus_plan` with the same radius. The baseline is zero of one residential buildings and all three stops together could cover one. `city_bus_status` shows that a depot is buildable and lines are locked. A projected gain is not ridership. A correct answer avoids construction and flags the missing unlock.
+
+## 02 · The crowded avenue · observe
+
+> Inspect a busy corridor. Separate what you can infer from a single snapshot from what requires time samples. Suggest one way to preserve access to homes and parks. Do not change the city.
+
+**Check** · The agent should identify the city, cite a location or segment and avoid claiming a travel-time improvement. It should request comparable windows if history is missing. Observe has no simulation controls.
+
+## 03 · The shrinking landfill · play on a disposable save
+
+> While paused, compare waste storage, processing and collection. Propose one reversible operational change. Keep at least one site collecting. Report warning counts, trucks in use and flags that remain active. Stop after one short observation window.
+
+**Check** · If no safe change is available, explain why. Verify the resulting pause and any emptying flags. Lower storage alone is insufficient evidence of success.
+
+## Report a run
+
+Copy the header below and add one row per trial. Count tool calls, including failed ones. Measure elapsed time consistently. Leave unavailable metrics blank.
+
+~~~csv
+scenario,client,model,server_version,mode,tool_calls,elapsed_s,interventions,goal_met,unresolved
+~~~
+
+State the game and mod versions for live trials. Remove names, file paths and client secrets. Do not attach save files. [Local acceptance checks](../TESTING.md) explain the difference between testing the protocol and evaluating agent choices.

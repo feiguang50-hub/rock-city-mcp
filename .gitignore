@@ -11,5 +11,13 @@ __pycache__/
 *.jsonl
 *.bak
 *.log
+*.part
+*.req
+*.pdb
+*.pem
+*.key
+/maps-*/
+/.idea/
+/.vscode/
 .env*
 /mod/backup-*/

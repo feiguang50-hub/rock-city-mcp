@@ -1,0 +1,14 @@
+# Changes
+
+## 1.4.0-rc.1 · Private candidate
+
+Pairs with Rock City Bridge 4.6. Existing matching game installations can stay in place. Regenerate client snippets after changing the checkout.
+
+- Added a ten-tool, read-only synthetic town and a runnable MCP tutorial.
+- Added one-command Windows source setup, twelve config snippets, an isolated installation test and a source-only archive with SHA-256 verification.
+- The first preview or mutation now checks the game bridge revision and holds exclusive write access until the server exits. Stop the previous writer before switching clients.
+- Added offline Windows and Linux checks, a bilingual quickstart and three agent challenges.
+
+## 1.4.0-beta.1
+
+Regional planning, garbage transfer decisions and in-place repair of eligible damaged facilities. See the [20,000-resident playthrough](docs/field-report.md) for observed outcomes and limitations.

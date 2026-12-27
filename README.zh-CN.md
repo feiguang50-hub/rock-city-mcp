@@ -1,6 +1,45 @@
-# Rock City MCP 1.4.0-beta.1 ｜ 都市天际线一代
+# Rock City MCP ｜ 让 AI 经营《都市天际线》一代
 
-Windows x64 便携版，随附 Rock City Bridge 4.6、源码、CPython 3.13.12 和固定版本的 MCP 依赖。无需另外安装 Python、联网下载依赖或提供模型密钥。游戏、DLC、存档和 AI 客户端需自备。服务通过本机标准输入输出通信，不监听网络端口。只适用于能在游戏所在 Windows 用户下启动本地 stdio 服务的客户端。
+[English](README.md) · [操作手册](PLAYBOOK.md) · [实测记录](docs/field-report.md) · [测试说明](TESTING.md)
+
+用中文问 AI 哪些居民区离公交站最远、哪些路段持续拥堵、现有供水还能撑多少人口。先读图和报价，设定预算后再施工，最后用相同的观测时长复查。
+
+![从 15,039 人到 20,196 人，三次平均交通流量分别为 92.1%、91.1% 和 93.1%](docs/growth.svg)
+
+同一座城市里，持续高密度路段从 911 米增至 1,433 米，又降至 627 米。中途也遇到过垃圾库存下降、居民楼收运告警反而上升的情况。[查看实测条件与局限](docs/field-report.md)。
+
+**1.4.0-rc.1 源码候选版**，配套 Bridge 4.6。仓库暂时私有，许可证待定。源码不含游戏文件、存档、运行时或编译好的 Mod。
+
+## 不装游戏也能试
+
+装有 uv 时，在源码目录执行下面一条命令。首次运行需要联网下载依赖。
+
+~~~powershell
+uv run --python 3.13 --with-requirements app/requirements.txt python app/demo.py
+~~~
+
+真实 MCP 客户端会在模拟小镇里调用 10 个只读工具。三个拟建站点能覆盖原本没有公交的那栋住宅，车库也能建，但线路还没解锁。试试你的 AI 能否发现这个限制。演示不需要模型密钥，也不会访问游戏。
+
+## Windows 源码安装
+
+准备 64 位 Python 3.13。在可写的源码目录打开 PowerShell，替换成本机游戏路径。只想接入演示模式时运行 `py -3.13 bootstrap.py` 即可。
+
+~~~powershell
+py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
+~~~
+
+1. 安装脚本创建虚拟环境，安装固定版本的依赖，按需编译 Mod，生成客户端配置并在隔离目录测试。测试时三个真实游戏模式显示 `ready=false` 属正常情况。
+2. 连接游戏时，先单独备份存档。退出游戏，运行 `.\mod\deploy.ps1`，在内容管理器启用 Rock City Bridge 4.6，载入城市。已有同版 Mod 无需重装。遇到未知 DLL 请先保留原件，见[安装与恢复](docs/setup.md)。
+3. 从 `config/` 选一个模式的配置片段，合并到现有客户端设置，再重新连接。Codex 用 `.toml`，接受 mcpServers 的客户端用 `.json`，VS Code 用 `.vscode.json`。移动项目后需重新生成配置。
+
+| 配置 | 工具数 | 能否修改游戏 | 用途 |
+|---|---:|---|---|
+| demo | 10 | 否 | 在模拟小镇里尝试规划 |
+| observe | 37 | 否 | 第一次接入真实存档、体检和地图 |
+| focus | 22 | 能 | 日常管理、林荫路改造、公共服务 |
+| play | 63 | 能 | 扩建道路、铺设管网、划区、开公交和调预算 |
+
+服务在本机通过标准输入输出和文件通信，不监听网络端口。客户端可能把结果发给模型服务商。正常运行期间无需占用鼠标键盘，启动器、读档和部分弹窗仍需前台。第一次报价或写入后，该进程会持有写锁，其他新版客户端仍可观察。切换操作者前先关闭原写入进程，再重新检查城市。旧客户端和直接操作本机文件的程序不受这把锁限制。
 
 ## 1.4 跨区经营
 
@@ -30,20 +69,6 @@ Windows x64 便携版，随附 Rock City Bridge 4.6、源码、CPython 3.13.12 �
 - city_watch 设置 wait=true 可等待最多 30 秒的模拟并取回城市体检。人口不足 500 且储备金为正时，可显式指定 startup=true、seconds=10。此时允许短期经营赤字，仅在最初 8 秒宽限容量为零的公用设施。低现金、交通、超时保护仍生效。每次使用都要重新检查状态，不能连续盲目推进。
 - 地图会检查中文字形，需在 Windows 字体目录中提供微软雅黑、黑体、宋体或 Noto Sans CJK。未找到时明确提示，不再输出方框图例。
 
-## 三步开始
-
-1. 将整个目录解压到固定、可写的位置。首次使用请退出游戏，运行 install-mod.cmd，成功后在游戏内容管理器中启用 Rock City Bridge 4.6 并载入一座城市。本机已安装相同版本时可跳过安装。安装脚本会校验 DLL，拒绝覆盖未知版本。退出游戏后运行 mod\deploy.ps1 -Rollback 可回到 4.5，回退后请配套使用旧版服务。
-2. 在工具包目录运行 setup.cmd，生成 config 下的绝对路径配置并自检。移动目录后重做此步，并同步更新客户端中的路径。游戏未载入时 ready=false 属正常现象，工具数量和握手仍可测试。若窗口关闭过快，在终端运行 .\setup.cmd 查看输出。
-3. 选一个模式，将对应配置中的 rockcity 项合入客户端现有的本地 MCP 配置，不要覆盖其他服务。重新加载 MCP。客户端自动启动服务，无需手动启动后台程序。
-
-| 客户端接受的格式 | 只读 37 项 | 专注 22 项 | 游玩 63 项 |
-|---|---|---|---|
-| mcpServers JSON，例如 Claude Desktop、Cursor 类配置 | config/observe.json | config/focus.json | config/play.json |
-| mcp_servers TOML，例如 Codex | config/observe.toml | config/focus.toml | config/play.toml |
-| servers JSON，例如 VS Code | config/observe.vscode.json | config/focus.vscode.json | config/play.vscode.json |
-
-这些是配置片段，未修改任何客户端的个人设置。具体客户端版本需支持相应格式和本地进程。若只提供命令和参数输入框，按 JSON 中 command 和 args 分别填写，每个参数单独一项。不要同时启用多个模式。建议首次先用 observe。游戏不支持多人同时下令。只读限制适用于该 MCP 进程，不限制另有本地终端权限的程序。
-
 ## 直接发给 AI
 
 > 通过 rockcity 调用 city_start，确认城市和模式。查看 city_health，告诉我当前人口、交通、水电、财政和报警，提出三项有数据依据的建议。先不要改动城市。
@@ -57,11 +82,11 @@ Windows x64 便携版，随附 Rock City Bridge 4.6、源码、CPython 3.13.12 �
 - 看不到工具时检查路径、stdio 支持、客户端许可和 setup.cmd 输出。运行时可能需要 Windows 系统组件。普通网页聊天和仅能连接远程 HTTP 的客户端无法直接使用这个本地包。
 - ready=false 时核对是否进入城市、Mod 是否启用、游戏是否响应及版本。城市重载后重新获取 session。不要恢复其他城市的票据或编号。
 - 建造报价会替换旧票据。分批施工可能部分成功。失去响应后先检查账款、设施和路网。新建存档超时先调用 city_save_status。启动器、载入城市、部分弹窗和替换 DLL 仍可能需要人工处理。
-- 只读诊断可运行 .\runtime\python.exe -B -X utf8 app\doctor.py。连接真实城市后可运行 .\runtime\python.exe -B -X utf8 app\verify_live.py。离线回归测试分别运行 app\test_bridge.py 和 app\test_ipc.py，后者使用临时模拟城市。实际城市操作不可由模拟测试替代。
-- 便携运行时在 runtime，许可证见 runtime/LICENSE.txt 和 runtime/Lib/site-packages 下各组件的 dist-info 目录。自备 Python 时可在独立虚拟环境安装 app/requirements.txt，再以该环境的 Python 执行 app/configure.py 和 app/doctor.py。Mod 的编译需要本机游戏程序集，见 mod/build.ps1。未附游戏程序集或个人存档。
+- 只读诊断可运行 .\.venv\Scripts\python.exe -B -X utf8 app\doctor.py。连接真实城市后可运行 .\.venv\Scripts\python.exe -B -X utf8 app\verify_live.py。离线回归测试分别运行 app\test_bridge.py 和 app\test_ipc.py，后者使用临时模拟城市。实际城市操作不可由模拟测试替代。
+- 仅旧便携包附带 runtime，许可证见 runtime/LICENSE.txt 和 runtime/Lib/site-packages 下各组件的 dist-info 目录。自备 Python 时可在独立虚拟环境安装 app/requirements.txt，再以该环境的 Python 执行 app/configure.py 和 app/doctor.py。Mod 的编译需要本机游戏程序集，见 mod/build.ps1。未附游戏程序集或个人存档。
 
 
-## 1.1 后台地图
+## 后台地图
 
 载入任意城市，先调用 city_start。只读和游玩模式都可使用下列接口。地图不改变模拟速度或镜头。暂停时可获得相同帧的图层，运行中会显示起止帧。多个读取之间仍可能发生手动建设，请避免并发操作。
 
@@ -70,21 +95,21 @@ Windows x64 便携版，随附 Rock City Bridge 4.6、源码、CPython 3.13.12 �
 - 在工具包目录运行下列命令可离线导出。输出目录必须是新目录。用浏览器打开 index.html 即可切换图层，放大并点击查坐标。文件内嵌城市数据，请按需分享。data.json 含简化建筑、路段折线、站点和异常，不含会话标识。重新运行会生成新的快照。
 
 ~~~powershell
-.\runtime\python.exe -B -X utf8 app\export_maps.py maps-01 --grid 64
-.\runtime\python.exe -B -X utf8 app\export_maps.py maps-02 --center 580 624 --span 600
-.\runtime\python.exe -B -X utf8 app\test_maps_live.py
+.\.venv\Scripts\python.exe -B -X utf8 app\export_maps.py maps-01 --grid 64
+.\.venv\Scripts\python.exe -B -X utf8 app\export_maps.py maps-02 --center 580 624 --span 600
+.\.venv\Scripts\python.exe -B -X utf8 app\test_maps_live.py
 ~~~
 
 坐标 X 向右、Z 向上。主图像素 (560,560) 对应地图中心，1080 像素对应 span 米。路段曲线为近似，密度不等同车流延误。地形以地面高度插值，不能用来判定水域。小学接近程度按原版资产名统计，无原版小学时导出跳过此图层。图中公园按资产名称识别，模组建筑可能漏分。图层不表示实时动态跟踪。
 
-## 1.2 道路升级和拆除
+## 道路升级和拆除
 
 1. 使用 city_map 的 streets 图层查看道路分级，再用 traffic、city_nearby、city_road_info 检查密度、编号和公交站。先另存检查点。
 2. 调用 city_road_types 获取本次载入的资产编号、道路宽度、双向车道数和解锁状态。不同存档编号可能不同。优先选同宽道路。新建分流路或改线时先按原有 city_build_preview 和 city_build_apply 建好替代路径，再验证连通性。
 3. 暂停后用 city_road_preview(session,segment,target) 试算一段，target 为道路资产编号或字符串 remove。检查 from、to、nodes、cost_cents 和 refund_cents。新报价会作废旧道路票据。
 4. 用 city_road_apply(session,ticket,segment,action,max_cents) 提交一次，action 明确填 upgrade 或 remove，金额以分计。票据有效期 120 秒。每段独立提交，改造后以 result_segment 为准。失败或超时必须复查两端节点、现金和新旧路段，不能直接重试。
 5. 只处理符合条件的原版地面双向街道。拒绝原始高速、单行道、带站点或受保护路段。变宽和拆除要求空置、近直、没有关联建筑出入口。拆除还要求有端点为尽头或有可检测的双向替代路径。检查不保证所有车辆都能通行，不能自动迁移公交站或建筑。桥梁、隧道、高速互通和批量拆迁不在本版范围。
-6. 升级会重置路段密度。至少等车辆重新形成流量，再对照等长模拟区间。只读模式提供目录、路网查询及改造建议。退出游戏后用 mod\deploy.ps1 -Rollback 恢复 4.5，配合旧版 1.3.0-beta.4 使用。
+6. 升级会重置路段密度。至少等车辆重新形成流量，再对照等长模拟区间。只读模式提供目录、路网查询及改造建议。源码回退需要自备先前的 DLL 和配套服务。
 
 
 ## 规划助手

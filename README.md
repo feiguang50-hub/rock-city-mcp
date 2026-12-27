@@ -1,69 +1,75 @@
-# Rock City MCP · 1.4.0-beta.1
+# Rock City MCP
 
-[中文安装与操作](README.zh-CN.md) · [Agent handbook](PLAYBOOK.md) · [Local testing](TESTING.md)
+[中文说明](README.zh-CN.md) · [Agent handbook](PLAYBOOK.md) · [Field report](docs/field-report.md) · [Contributing](CONTRIBUTING.md) · [Checks](https://github.com/feiguang50-hub/rock-city-mcp/actions/workflows/ci.yml)
 
-Manage Cities: Skylines **1** on Windows x64 from an AI client that can start a local stdio MCP process. Rock City Bridge 4.6 runs inside the game. The Python server exchanges requests with it through local files. No server port or model key is required. The AI client may send tool results to its own provider. Use one operator at a time.
+**Give an AI agent a city to manage in Cities: Skylines 1.** Ask where buses miss homes, which roads stay busy or whether the water supply can support another district. Inspect the evidence, set a budget and let the agent make one change at a time.
 
-## Regional management
+![Three traffic samples from a city growing from 15,039 to 20,196 residents. Average flow dipped to 91.1% and recovered to 93.1%.](docs/growth.svg)
 
-Call city_expansion while paused for cross-border links and district coverage. Set compare=false to skip unowned terrain scans. Use city_dispatch to review waste service, then city_waste_cycle in play to apply a single transfer decision and simulate briefly. Check for remaining emptying flags. Inspect city_repairs before quoting any in-place recovery. Save a checkpoint and recheck utilities after rebuilding. See PLAYBOOK.md for limitations.
+[What the numbers hide](docs/field-report.md) · A transfer reduced landfill inventory while more buildings went without collection. The report includes the sampling method and the limits of this single playthrough.
 
-## Growth planning
+**1.4.0-rc.1 · Bridge 4.6 · Private source candidate.** License selection is pending. No game files, saves, model or Python runtime are bundled.
 
-Pause and call `city_horizon(session,target=15000)` in any mode. Pass the returned baseline as previous after each simulation window. It retains peak per-resident loads and gives earlier reservations priority when still eligible. In play, pass exclude to city_zone_plan to leave room for civic sites and future road connections. See PLAYBOOK.md for limits.
+## Try a real MCP session without the game
 
-## Operating modes
+From this checkout with [uv](https://docs.astral.sh/uv/) installed, run
 
-For existing cities, pick the optional **focus** configuration to expose only 22 tools for observation, simulation, upgrading streets, civic placement and saving. This mode can edit the city. Keep play for full construction and observe for read-only work.
-
-Use city_review for a short pulse. Run city_watch with wait=true, report="plan" and seconds=24 to sample traffic and return a single report. Compare equal windows after allowing post-construction traffic to settle. The model sees a summary, while the server still queries the game. Do not treat payload reductions as measured token savings.
-
-## Bridge 4.6
-
-Pair with Bridge 4.6. Use city_bus_status before assuming a bus milestone is locked. A depot can be buildable before the line tool unlocks. city_greenways searches for connected streets by schools and parks. city_watch can return a fresh health check with wait=true for intervals of 30 seconds or less. See the handbook for startup limits and geometric checks. Maps use Chinese labels and require a supported CJK font in Windows Fonts.
-
-## Portable Windows build
-
-1. Extract the whole archive into a writable directory. Run `check.cmd` for an optional offline test with a disposable city simulator.
-2. With the game closed, run `install-mod.cmd` if Bridge 4.6 is missing. Enable it in Content Manager and load a city. Existing 4.6 installations can stay in place.
-3. Run `setup.cmd`. Pick **one** generated config under `config/`. Merge the rockcity entry into the client's existing MCP settings. Restart the connection. Regenerate and reimport after moving the folder.
-
-| Mode | mcpServers | Codex TOML | VS Code servers |
-|---|---|---|---|
-| Observe · 37 tools | observe.json | observe.toml | observe.vscode.json |
-| Focus · 22 tools | focus.json | focus.toml | focus.vscode.json |
-| Play · 63 tools | play.json | play.toml | play.vscode.json |
-
-Start in observe mode. It includes the spatial and diagnostic helpers. Play adds simulation control, budgets, construction and saves. Direct server invocation defaults to observe. Use the generated play config with explicit `--play` to edit. A successful handshake with ready=false means the bridge is not ready for this client yet. Read the reason returned by city_start.
-
-**First prompt**
-
-> Use only Rock City MCP. Call city_start. If ready, inspect city_health and city_coverage for buses. Pick a gap, compare two ways to serve it and explain the trade-off. Leave the city unchanged.
-
-**Play prompt**
-
-> Verify the city and pause. Save a new checkpoint. Improve bus access around the largest gap. Compare expected coverage and cost, preview and apply one plan, then run briefly and check dispatch, road traffic and utility alerts. Pause and save under a new name. Report the baseline, outcome and unresolved risks.
-
-The server exposes the resource `rockcity://guide` and the prompt `play_city(goal)`. Clients without resource support can read PLAYBOOK.md. World coordinates are [x,z] metres. All budgets are in integer cents. Never retry an ambiguous write without checking the game.
-
-## Source checkout
-
-Use Windows x64, Python 3.13 and a licensed local installation of Cities: Skylines 1. From the repository root in PowerShell:
-
-~~~powershell
-py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r app\requirements.txt
-.\.venv\Scripts\python.exe check.py
-.\mod\build.ps1 -Game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
-.\mod\deploy.ps1
-.\.venv\Scripts\python.exe app\configure.py
-.\.venv\Scripts\python.exe app\doctor.py
+~~~sh
+uv run --python 3.13 --with-requirements app/requirements.txt python app/demo.py
 ~~~
 
-Use your installation path. Building needs local game assemblies and the Windows .NET Framework compiler. The installer rejects unknown existing DLLs. Back up your existing version before switching. Rollback requires a matching previous DLL in the portable kit. Source excludes binaries, runtime, generated paths, real maps and saves.
+A local client starts the server and exercises **10 read-only tools** against a synthetic town. No API key or game install is needed. The first run downloads dependencies. The example uses the same planners as a live city.
 
-## Limits
+~~~text
+Sandbox | 3 residents
+  Homes near bus stops     0 now, 1 projected
+  Proposed stops           3
+  Depot buildable          True
+  Bus lines unlocked       False
+~~~
 
-The operator needs a loaded city. Launchers, mod activation, loading and some dialogs may need user input. Map geometry and simulated access are approximations. Roads are checked again in the game. Partial commits are possible. Read-only mode limits the tools exposed by that server process. It does not isolate other local processes with filesystem access.
+The route looks useful. The city can build a depot, but it cannot open the line yet. A good agent should explain why it would wait. To explore interactively, use the demo configuration below and try [the three-stop challenge](docs/challenges.md).
 
-Private evaluation build. No publication or redistribution license has been selected. The portable runtime includes Python and dependency notices. Review source provenance, game mod terms and third-party redistribution requirements before any public release.
+## Connect your own city
+
+Live play requires Windows x64, 64-bit Python 3.13, a local installation of the original Cities: Skylines, the Windows .NET Framework compiler and an MCP client with local stdio support. Use PowerShell in a writable checkout. Substitute your game folder.
+
+~~~powershell
+py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
+~~~
+
+1. Setup creates `.venv`, installs pinned dependencies, builds the mod, generates local settings and tests against an isolated profile. **Skip `--game` for demo only.** Live modes should report `ready=false` during setup.
+2. For live use, close the game and run `.\mod\deploy.ps1`. Enable **Rock City Bridge 4.6** in Content Manager, then load a city. Keep an independent save backup. [Installation and rollback](docs/setup.md).
+3. Merge one generated entry from `config/` into your client and reconnect. Use `.json` for `mcpServers`, `.toml` for Codex or `.vscode.json` for VS Code. Setup leaves existing client settings alone.
+
+| Config prefix | Tools | Writes | Start here for |
+|---|---:|:---:|---|
+| `demo` | 10 | No | Synthetic bus and park planning |
+| `observe` | 37 | No | Your first live inspection, maps and forecasts |
+| `focus` | 22 | Yes | Managing an existing city with a smaller tool list |
+| `play` | 63 | Yes | Roads, utilities, zones, budgets, buses and new saves |
+
+**First live prompt** · Use `observe` first.
+
+> Call city_start. Confirm the city and session. Use city_health and city_coverage to locate the largest bus gap. Compare two routes, check the line unlock and show the assumptions. Do not change the city.
+
+**Next experiment** · Use a disposable save in `play` with a spending limit you choose.
+
+> Verify the city, pause and save a new checkpoint. Find a persistently busy corridor. Quote one small upgrade within my budget. Apply once, inspect partial results and compare equal traffic windows after the traffic settles. Pause again and report spending, alerts and any displaced congestion.
+
+## How it works
+
+~~~text
+Your MCP client ── stdio ── Python planners ── local files ── C# mod ── game simulation
+                                 └── demo uses in-memory data
+~~~
+
+The bridge reads the running simulation and submits work on the simulation thread. No mouse automation or listening port is required. Launch, mod activation, loading and some dialogs still need the foreground. The client may send tool results to its model provider.
+
+- **Observe first.** Direct server invocation defaults to read-only. Use `rockcity://guide` or the `play_city(goal)` prompt for session rules.
+- **Protect the save.** One cooperating process holds write access after its first preview or mutation. Another can keep reading. After a timeout inspect the actual city before deciding what to do. Batches can finish partially.
+- **Interpret the metrics.** Coverage counts buildings by straight-line distance. Density is a sampled signal. A planned link can fail game-side checks. Money is integer cents and coordinates are `[x,z]` metres.
+
+[Setup & troubleshooting](docs/setup.md) · [Architecture](docs/architecture.md) · [Testing](TESTING.md) · [Changes](CHANGELOG.md) · [Security](SECURITY.md)
+
+Have a counterexample? A small synthetic city where a reasonable-looking plan fails makes a useful [contribution](CONTRIBUTING.md).

@@ -1,5 +1,7 @@
 # Rock City MCP | AI operator guide
 Cities: Skylines 1, Windows, Rock City Bridge 4.6. No previous chat or known city is required.
+In demo mode use only the synthetic scenario. Compare city_coverage with city_bus_plan using [[0,0],[100,0],[100,100]] and radius 40. Check city_bus_status and stop before making changes.
+In live modes, the first preview or mutation holds the writer lock until this server exits. On writer contention, do not retry. Ask which client owns the session and keep reading if useful.
 Use the user's language. Work on the user's requested city and objective only. Do not start or stop the game yourself unless asked. Keep the user's mouse and keyboard free.
 
 ## Efficient existing-city review

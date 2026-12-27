@@ -39,7 +39,7 @@ city_service_preview city_build_apply city_bus_status city_coverage""".split()
 if DEMO:
     city.enable_demo()
     MODE = "demo"
-    GUIDE = """Read-only synthetic city. Call city_start and pass its session to city_review and city_coverage.
+    GUIDE = """Read-only synthetic city. Call city_start and pass its session to city_review and city_coverage(radius=40).
 Compare city_bus_plan(points=[[0,0],[100,0],[100,100]], radius=40) with existing coverage.
 Check city_bus_status before recommending construction. A planned stop is not a working line.
 Use city_corridors and city_greenways(center=[0,0]) to discuss street improvements."""
