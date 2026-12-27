@@ -38,8 +38,11 @@ def city_coverage(
     box: Box | None = None,
     radius: int = 250,
     metric: Literal["direct", "street"] = "direct",
+    stop: tuple[int, int] | None = None,
 ) -> dict:
-    """Count residential centres within radius metres. Box [minX,minZ,maxX,maxZ] filters homes only. Default direct. Use street while paused to flag detours via shared road nodes. Excludes footpaths, crossing rules and capacity."""
+    """Count residential centres within radius metres. Box [minX,minZ,maxX,maxZ] filters homes only. Default direct. Use street while paused to flag detours via shared road nodes. Excludes footpaths, crossing rules and capacity. For a citywide street bus comparison only, pass stop=[line number, 1-based ordinal] to test removal and nearby moves at radius and a second radius (400 m if radius <400, else 250 m)."""
+    if stop is not None and (metric != "street" or service != "bus" or box is not None):
+        raise ValueError("Stop review requires citywide bus coverage, metric=street and no box")
     planning.check_box(box)
     if not 10 <= radius <= 2000:
         raise ValueError("Use a 10-2000 m service radius")
@@ -52,7 +55,8 @@ def city_coverage(
         raise ValueError("Choose direct or street")
     inactive = []
     if service == "bus":
-        points = planning.bus_points(read("lines")["lines"])
+        lines = read("lines")["lines"]
+        points = planning.bus_points(lines)
     else:
         name = {"primary": "Elementary School", "secondary": "High School"}.get(service)
         points = []
@@ -73,12 +77,16 @@ def city_coverage(
         v[0]: v for chunk in planning.chunks(rows, 64)
         for v in read("roadinfo", *(r[0] for r in chunk))["roads"]
     }
+    homes = [(b[0], b[2]) for b in buildings if b[6] == "Residential" and planning.inside(b[2], box)]
+    network = access.Streets(access.live_edges(rows, details))
+    if stop is not None:
+        result = access.stop_review(read, network, homes, lines, rows, details, stop, radius)
+    else:
+        result = access.report(network, homes, points, radius)
     end = read("state")
     if not end["paused"] or end["frame"] != start["frame"]:
         raise ValueError("Simulation changed during street capture. Inspect and retry while paused.")
-    homes = [(b[0], b[2]) for b in buildings if b[6] == "Residential" and planning.inside(b[2], box)]
-    network = access.Streets(access.live_edges(rows, details))
-    result = dict(access.report(network, homes, points, radius), frame=start["frame"], service=service)
+    result.update(frame=start["frame"], service=service)
     if inactive:
         result["inactive"] = dict(
             count=len(inactive), building_ids=inactive[:8],

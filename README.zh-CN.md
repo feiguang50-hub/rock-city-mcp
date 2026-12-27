@@ -19,7 +19,7 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 ~~~
 
 1. 安装脚本创建虚拟环境，安装固定版本的依赖，按需编译 Mod，生成客户端配置并在隔离目录测试。测试时三个真实游戏模式显示 `ready=false` 属正常情况。
-2. 连接游戏时，先单独备份存档。退出游戏，运行 `.\mod\deploy.ps1`，在内容管理器启用 Rock City Bridge 4.6，载入城市。已有同版 Mod 无需重装。遇到未知 DLL 请先保留原件，见[安装与恢复](docs/setup.md)。
+2. 连接游戏时，先单独备份存档。退出游戏，运行 `.\mod\deploy.ps1`，在内容管理器启用 Rock City Bridge（主分支 4.7，v1.4.0 正式版 4.6），载入城市。已有同版 Mod 无需重装。遇到未知 DLL 请先保留原件，见[安装与恢复](docs/setup.md)。
 3. 从 `config/` 选一个模式的配置片段，合并到现有客户端设置，再重新连接。Codex 用 `.toml`，接受 mcpServers 的客户端用 `.json`，VS Code 用 `.vscode.json`。移动项目后需重新生成配置。
 
 | 配置 | 工具数 | 能否修改游戏 | 用途 |
@@ -57,7 +57,13 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 - 持续高密度指至少 3 个不同帧的样本中有三分之二或以上密度达到 70。推荐排除已绿化路段、受保护道路和站点附近路段。观察均值与高密度总长，防止拥堵转移。密度不能直接换算成通勤时间。
 - 林荫路候选优先连接现有树带、学校、公园与住宅。主分支会检查普通公园和已解锁的 5×5 狗公园，按 400 米沿街新增住宅数排序，第二处会扣掉与第一处重复的住宅。同等收益时优先考虑学校和林荫路。原先的 250 米直线指标保留作对照。新公园要等游戏启用后才计入覆盖。无合适用地会返回空列表。报价和施工仍需分开调用。
 
-## Bridge 4.6 功能
+## 公交站点与车流
+
+暂停后调用 `city_coverage(metric="street", stop=[2,12])`，表示查看 2 路第 12 站。站序从 1 开始。工具分别计算撤站及移到相邻路段后，两种距离下新增和失去覆盖的住宅。它不改动线路。实测一个候选位置在 400 米范围多覆盖 4 栋住宅，却让 14 栋失去 250 米内的近站。[查看站点比较](docs/field-report.md#should-we-move-a-busy-stop)。
+
+主分支的 Bridge 4.7 增加实验性车辆采样。先看 `city_start` 的 `vehicle_motion`。开启时，`city_watch(wait=true, seconds=24, report="plan")` 会分别记录公交停站、其他车辆近乎静止及两者同时出现的次数。4.6 仍可用道路密度和站位比较。
+
+## 道路与市政功能
 
 - 先用 city_bus_status 区分线路解锁、车库可建、启用和派车。即使线路未开放，也可能已经可以建设车库。提供 point 可在附近搜索场地。确认价格和道路连接后用 city_service_preview 和 city_build_apply 建设，推进少量时间再复查。
 - city_greenways 推荐邻近学校、公园的连续低密度道路，按路段中点近似排除站点。只提供建议，需逐批报价。原版同宽林荫路和紧凑四车道可以参与路边设施选址。
@@ -110,7 +116,7 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 
 ## 规划助手
 
-本版配套 Bridge 4.6。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
+开发版支持 Bridge 4.6 和 4.7。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
 
 | 需求 | 工具 | 结果如何使用 |
 |---|---|---|---|

@@ -19,7 +19,7 @@ With uv installed, run `uvx --python 3.13 --from . rock-city-mcp --tutorial` in 
 
 Run the terminal tour once with the same source path to populate the package cache. If the client cannot find uvx, give it the full executable path. Use `--read-only` instead of `--demo` to observe a loaded city on Windows. Editing requires explicit `--play`. The smaller editing mode takes both `--play` and `--focus`.
 
-The wheel contains the Python server and handbook. The game still needs the separately compiled Bridge 4.6 from the source checkout. To install the wheel without uv, create a Python 3.13 virtual environment, run `python -m pip install .` in the checkout and configure the resulting `rock-city-mcp` executable with only the mode flags. The project distributes source through [GitHub Releases](https://github.com/feiguang50-hub/rock-city-mcp/releases). No PyPI package is required.
+The wheel contains the Python server and handbook. The game still needs the mod compiled from the corresponding source checkout (4.7 on main, 4.6 on v1.4.0). To install the wheel without uv, create a Python 3.13 virtual environment, run `python -m pip install .` in the checkout and configure the resulting `rock-city-mcp` executable with only the mode flags. The project distributes source through [GitHub Releases](https://github.com/feiguang50-hub/rock-city-mcp/releases). No PyPI package is required.
 
 ## Select a mode
 
@@ -52,7 +52,7 @@ For an interactive demo on Linux, install the pinned dependencies into a Python 
 |---|---|
 | Setup passed but live modes reported ready=false | The setup profile is empty. Load a city and call city_start from the actual client. |
 | No city session | Check that the game and MCP client use the same Windows account and the mod is enabled. |
-| Version mismatch | Pair this server with Bridge 4.6. Check for duplicate enabled bridge versions. |
+| Version mismatch | The development server accepts Bridge 4.6 and 4.7. The v1.4.0 server requires 4.6. Check for duplicate enabled bridge versions. |
 | Writer unavailable | Close the writer process, leave the lock file alone and inspect the city before making a fresh plan. |
 | Timeout, partial batch or lost connection | Record the request ID. Inspect the affected site, state, new road IDs and save status. Resolve uncertainty before any further edits. |
 | Map labels unavailable | Install a supported CJK font such as Microsoft YaHei or Noto Sans CJK. Other numeric tools remain usable. |
@@ -64,8 +64,8 @@ Run `.\.venv\Scripts\python.exe app\doctor.py` for live read-only checks after g
 The default target is `%LOCALAPPDATA%\Colossal Order\Cities_Skylines\Addons\Mods\RockCityBridge4`. Close the game before changing files. Keep the previous DLL, matching server and a separate save outside the checkout.
 
 - Run `.\mod\deploy.ps1 -VerifyOnly` to compare the local build and installed DLL. Recompiling the same source can change its hash.
-- An unrecognized installation is preserved. Identify it before making any change. To switch builds manually, move the old mod folder outside Mods, then install the new build. Keep one active copy.
-- To undo, disable the mod, close the game and restore the preserved folder and matching server. For an earlier 4.5 build, `-Rollback` expects a trusted local `mod/backup-v45/RockCityBridge4.dll` and a recognized installation. The repository contains no DLLs.
+- When upgrading from a known 4.6 build, preserve its exact DLL in `mod/backup-v46/RockCityBridge4.dll` before building 4.7. An unrecognized installation is preserved. Identify it before making any change. To switch builds manually, move the old mod folder outside Mods, then install the new build. Keep one active copy.
+- To undo, disable the mod, close the game and restore the preserved folder and matching server. For a 4.6 build, `-Rollback` on main expects a trusted local `mod/backup-v46/RockCityBridge4.dll` and a recognized installation. The repository contains no DLLs.
 - To remove, disable the mod, close the game, move its folder outside Mods and remove only the rockcity entry from the client. Reverting the software cannot undo construction. Load your earlier save for that.
 
 In a source checkout, setup.cmd runs bootstrap.py and accepts the same --game option. After setup, check.cmd runs the offline checks. In a separately staged portable kit both commands use its bundled runtime.

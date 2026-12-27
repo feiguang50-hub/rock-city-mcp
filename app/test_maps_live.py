@@ -23,6 +23,15 @@ async def test():
         for name in ("city_health", "city_coverage", "city_corridors"):
             await call(name, session=sid)
         if s["paused"]:
+            if s.get("revision") == 7:
+                snap = json.loads((await call("city_review", session=sid, detail="plan")).text)
+                motion = snap["traffic"]["motion"]
+                assert snap["city"]["frame"] == s["frame"] and motion["samples"] == 1
+                assert 0 <= motion["unmatched"] <= motion["vehicle_samples"]
+                for row in motion["segments"]:
+                    assert row["peak_blocked"] <= row["peak_still"]
+                    assert row["both_frames"] <= min(row["dwell_frames"], row["cluster_frames"])
+                print("Vehicle observations", motion["vehicle_samples"], motion["unmatched"])
             for service in ("park", "bus"):
                 street = json.loads((await call(
                     "city_coverage", session=sid, service=service, metric="street", radius=400

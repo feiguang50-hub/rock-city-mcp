@@ -48,11 +48,11 @@ elif READ_ONLY:
 Call city_start first. Stop if ready is false. Verify the city and pass its session to each planner. Reinspect after a reload. Coordinates are [x,z] metres. Cash is in cents.
 Start with city_review. For warnings and spare capacity use city_health. While paused, city_horizon(target) estimates bottlenecks and city_expansion(compare=false) checks districts.
 Use city_map(layer="traffic") and city_corridors for busy streets. A snapshot does not prove delay. Use city_nearby(point) to inspect access. Report uncertainty when the simulation is moving.
-Use city_coverage(metric="street") while paused to check detours to parks and stops. For transit inspect city_bus_status. Compare two 3-24 stop proposals in one city_bus_plan call with points and compare_points at the same radius. Check snapped stops, projected home counts and difference. These are straight-line distances. No route or ridership is guaranteed.
+Use city_coverage(metric="street") while paused for detours. Add stop=[bus line number,1-based ordinal] to test removal and adjacent moves without changing the line. For transit inspect city_bus_status. Compare two 3-24 stop proposals in one city_bus_plan call with points and compare_points at the same radius. Check snapped stops, projected home counts and difference. These are straight-line distances. No route or ridership is guaranteed.
 Use city_dispatch for waste pressure and city_repairs to inspect damage. Report observations, a recommendation and unresolved risks. Do not claim changes or spend funds."""
 elif FOCUS:
     GUIDE = """Call city_start, verify city and pause. Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts. Evaluate crossings via city_expansion(compare=false). Inspect city_repairs and checkpoint before city_repair. Switch to play for city_waste_cycle.
-Density >=70 in at least two thirds of observations indicates sustained load, not delay. Park plans report direct reach at 250 m and estimated street reach at 400 m when available.
+Density >=70 in at least two thirds of observations indicates sustained load, not delay. Bridge 4.7 distinguishes stopped buses and stationary vehicle clusters. Park plans report direct reach at 250 m and estimated street reach at 400 m when available.
 Checkpoint via city_save_as. Preview one group via city_road_batch_preview(segments,target), inspect price, commit once with city_road_batch_apply(ticket,max_cents=total_cents). Check stop, uncertain and new IDs.
 For parks use city_service_preview(asset,block,offset) then city_build_apply. Inspect the site on city_map. After upgrades let traffic settle before repeating an equal window. Never replay ambiguous writes. Use city_save_status for saves and city_review for brief updates. Switch to play for other construction."""
 
@@ -116,8 +116,8 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.5.0.dev2",
-        bridge="4.6",
+        package="1.5.0.dev3",
+        bridge="4.7",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),
         guide="rockcity://guide",
@@ -130,22 +130,24 @@ def city_start() -> dict:
             result,
             ready=False,
             reason=str(exc),
-            next="Install mod if missing. Enable Rock City Bridge 4.6 in Content Manager, load a city, wait until responsive and call city_start again.",
+            next="Install mod if missing. Enable Rock City Bridge 4.7 in Content Manager, load a city, wait until responsive and call city_start again.",
         )
+    result["bridge"] = f"{state.get('version')}.{state.get('revision')}"
     if DEMO:
         return dict(result, ready=True, synthetic=True, state=state, session=state["session"], next=GUIDE)
-    if (state.get("version"), state.get("revision")) != (4, 6):
+    if (state.get("version"), state.get("revision")) not in city.SUPPORTED_BRIDGES:
         return dict(
             result,
             ready=False,
             state=state,
-            next="Bridge version mismatch. Use matching 4.6 DLL before editing.",
+            next="Bridge version mismatch. Use a 4.6 or 4.7 DLL before editing.",
         )
     return dict(
         result,
         ready=True,
         state=state,
         session=state["session"],
+        vehicle_motion=review.supports_motion(state),
         next="Use city_review for status or detail=plan when paused. Check city name, traffic, demand, water, power, sewage and alerts. "
         + (
             "Observation only. Report findings."
@@ -535,7 +537,7 @@ def city_watch(
     wait: bool = False,
     report: Literal["full", "pulse", "plan"] = "full",
 ) -> dict:
-    """Run with guards. Default returns immediately. With wait=true, pulse returns compact status and plan samples traffic every ~2s plus tree and park proposals. Dense means >=70 in at least 2/3 of snapshots, not delay. wait=true for <=30s polls locally and returns status plus health. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused. startup=true only under 500 residents with positive reserve and <=30s: tolerate operating loss and allow up to 8s for zero capacities to initialize."""
+    """Run with guards. Default returns immediately. With wait=true, pulse returns compact status and plan samples traffic every ~2s plus tree and park proposals. Dense means >=70 in at least 2/3 of snapshots. On 4.7 motion separates stopped buses from clusters of stationary vehicles. Neither proves delay. wait=true for <=30s polls locally and returns status plus health. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused. startup=true only under 500 residents with positive reserve and <=30s: tolerate operating loss and allow up to 8s for zero capacities to initialize."""
     with control:
         if not wait and report != "full":
             raise ValueError("Set wait=true for a report")
@@ -544,8 +546,9 @@ def city_watch(
         if wait and seconds > 30:
             raise ValueError("Use at most 30s with wait=true")
         if report == "plan":
-            before = read("summary")
-            history.append(review.sample(before["state"], before["traffic"]["segments"]))
+            observations = {}
+            source = "motion" if review.supports_motion(read("state")) else "summary"
+            review.collect(read(source), history, observations)
         result = background.watch(
             session, seconds, speed, goal, min_flow, max_load, reserve_cents, milestones, startup
         )
@@ -556,9 +559,9 @@ def city_watch(
         while not result["paused"] and time.monotonic() < end:
             time.sleep(min(1, seconds))
             if report == "plan" and time.monotonic() >= next_sample:
-                snap = read("summary")
+                snap = read(source)
                 result = snap["state"]
-                history.append(review.sample(result, snap["traffic"]["segments"]))
+                review.collect(snap, history, observations)
                 next_sample = time.monotonic() + 1.8
             else:
                 result = request("state", expected=session)
@@ -567,7 +570,7 @@ def city_watch(
             if not verified:
                 return dict(stop_verified=False, state=result)
             try:
-                report_data = review.plan(read, history) if report == "plan" else review.pulse(read)
+                report_data = review.plan(read, history, observations) if report == "plan" else review.pulse(read)
             except Exception as exc:
                 return dict(
                     stop_verified=True,

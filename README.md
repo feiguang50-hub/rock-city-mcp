@@ -19,7 +19,7 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 On Windows, `setup.cmd` is a shortcut for the same command and accepts the same arguments.
 
 1. Setup creates `.venv`, installs pinned dependencies, builds the mod, generates local settings and tests against an isolated profile. **Skip `--game` for demo only.** Live modes should report `ready=false` during setup.
-2. For live use, close the game and run `.\mod\deploy.ps1`. Enable **Rock City Bridge 4.6** in Content Manager, then load a city. Keep an independent save backup. [Installation and rollback](docs/setup.md).
+2. For live use, close the game and run `.\mod\deploy.ps1`. Enable **Rock City Bridge 4.7** for the development checkout or **4.6** for v1.4.0 in Content Manager, then load a city. Keep an independent save backup. [Installation and rollback](docs/setup.md).
 3. Merge one generated entry from `config/` into your client and reconnect. Use `.json` for `mcpServers`, `.toml` for Codex or `.vscode.json` for VS Code. Setup leaves existing client settings alone.
 
 | Config prefix | Tools | Writes | Start here for |
@@ -42,6 +42,10 @@ On Windows, `setup.cmd` is a shortcut for the same command and accepts the same 
 A stop on the next block can be 72 metres away across the back of a building and over 430 metres away along the street. We found that case when replaying a city of 20,196 residents. Of 1,154 homes inside a 250 m circle around a stop, 189 were outside that distance by street. [Method and limits](docs/field-report.md#street-access).
 
 On the development branch, pause the city and ask the agent to call `city_coverage(service="bus", metric="street", radius=400)` with the current session. Inspect the largest detours and check the street on the ground before changing a route. The estimate omits independent footpaths and crossing rules. The v1.4.0 release only measures direct distance.
+
+To check a proposed stop move, add `stop=[2,12]` for the twelfth stop on line 2. This returns the homes that would lose or gain access at both 250 m and 400 m. In the [live comparison](docs/field-report.md#should-we-move-a-busy-stop), a move that helped at 400 m cost 14 homes their closer stop.
+
+The current server can still use Bridge 4.6. The new 4.7 mod adds experimental vehicle observations to the plan report. Check `city_start.vehicle_motion` before relying on that field.
 
 ## What fit on a school street
 

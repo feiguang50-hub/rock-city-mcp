@@ -21,6 +21,9 @@ _writer_sid = None
 _writer_guard = threading.Lock()
 
 
+SUPPORTED_BRIDGES = {(4, 6), (4, 7)}
+
+
 def _claim_writer(sid):
     """One cooperating writer per profile. Windows releases the byte lock on exit."""
     global _writer, _writer_sid
@@ -30,8 +33,8 @@ def _claim_writer(sid):
         if _writer_sid == sid:
             return
         state = request("state", expected=sid)
-        if (state.get("version"), state.get("revision")) != (4, 6):
-            raise RuntimeError("Bridge version mismatch. Writes require Rock City Bridge 4.6.")
+        if (state.get("version"), state.get("revision")) not in SUPPORTED_BRIDGES:
+            raise RuntimeError("Bridge version mismatch. Writes require Rock City Bridge 4.6 or 4.7.")
         if _writer is None:
             handle = (ROOT / "writer.lock").open("a+b")
             try:
@@ -87,7 +90,7 @@ def request(command, *args, expected=None):
         "waste",
         "shore",
     ) or (command in ("tiles", "budgets") and not args)
-    if command == "summary" and not args:
+    if command in ("summary", "motion") and not args:
         read_only = True
     if not read_only and not expected:
         raise ValueError("Use session from city_state before writing")

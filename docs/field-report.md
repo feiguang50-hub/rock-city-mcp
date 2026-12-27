@@ -61,3 +61,17 @@ The first park search returned no proposals. It only considered the 9×8 regular
 The 400 m estimate matched the planner's forecast. Both measurements use the same distance model. Visits and pedestrian journeys were not measured.
 
 We then spent 260 to close an 84 m gap in a tree-lined street near another school. Mean traffic flow over consecutive 24-second windows was 93.4% before the street work, then 92.7% and 92.3%. Sustained high-density length rose from 413 m to 1,235 m and then 1,479 m. A later 24-second window averaged 91.0% and had 1,843 m of sustained high density. Each of the three busiest excluded segments carried a bus stop flag. We kept those streets intact. These samples do not establish a traffic benefit or identify the cause of the change.
+
+## Should we move a busy stop?
+
+At 20,694 residents we paused and used the development server with Bridge 4.6 in observe mode. All three selected segments had a stop flag and a density reading of 100. The five existing lines reported no failed paths. The table shows estimated residential buildings that would lose access to **any** bus stop if only the indicated stop disappeared.
+
+| Line | Stop position in the loop | Lost at 250 m | Lost at 400 m |
+|---|---:|---:|---:|
+| 2 | 11 | 21 | 8 |
+| 2 | 12 | 51 | 10 |
+| 1 | 12 | 34 | 0 |
+
+Five candidate curbs were on adjacent, roughly aligned streets. Their density readings ranged from 72 to 88. Moving the twelfth stop of line 2 to one candidate would gain four homes and lose none at 400 m. At 250 m it would gain seven but lose fourteen. A different move on line 1 would trade four homes for four others at 250 m, hiding the change in the net count.
+
+We kept all stops. Proximity to another line does not guarantee the same destination or service frequency. Neither these street estimates nor the density data show that a bus caused a queue. Vehicle sampling in Bridge 4.7 was not part of this run.

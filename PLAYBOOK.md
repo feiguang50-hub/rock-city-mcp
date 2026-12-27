@@ -1,5 +1,5 @@
 # Rock City MCP | AI operator guide
-Cities: Skylines 1, Windows, Rock City Bridge 4.6. No previous chat or known city is required.
+Cities: Skylines 1, Windows, Rock City Bridge 4.6 or 4.7. No previous chat or known city is required.
 In demo mode use only the synthetic scenario. Call city_bus_plan with points=[[0,0],[100,0],[100,100]], compare_points=[[0,0],[100,100],[0,100]] and radius=40. Check city_bus_status and stop before making changes.
 In live modes, the first preview or mutation holds the writer lock until this server exits. On writer contention, do not retry. Ask which client owns the session and keep reading if useful.
 Use the user's language. Work on the user's requested city and objective only. Do not start or stop the game yourself unless asked. Keep the user's mouse and keyboard free.
@@ -19,6 +19,8 @@ Compare equal windows after settling. Use both mean_flow and dense_m. Fewer than
 ## Quick checks for new cities
 
 - Before bus planning call city_bus_status. If depot_buildable is true and no depot exists, pass a point on a connected service street even if lines_unlocked is false. Inspect sites and price, quote via city_service_preview and commit once via city_build_apply. Recheck active_depot, paths, vehicle counts and actual passengers after simulation. Avoid adding excess buses to a busy corridor.
+- For a bus stop, use city_coverage(metric="street", stop=[line number, 1-based ordinal]) without a box. Inspect lost and gained homes separately at both radii. A curb candidate has no route guarantee. This comparison cannot move a stop.
+- On Bridge 4.7 check traffic.motion in a plan report. Look at unmatched observations before interpreting a low count. Compare cluster_frames (three or more near-stationary non-buses) with dwell_frames (a stopped line bus near a stop). both_frames shows overlap only. Nearby line and stop numbers are inferred by proximity. Avoid inferring causality from density or overlap.
 - When paused, compare city_coverage(service="bus",metric="street",radius=400) with the direct count. For parks change service to "park". Check inactive building IDs if coverage stays flat after construction. Run a short guarded simulation and verify activation before considering another site. Separate detours from missing street attachments and disconnected paths. Visit search_streets with city_nearby or city_map. The point marks a segment midpoint, not a confirmed building lot. Check for footpaths and crossing constraints before changing the street.
 - In city_review(detail="plan"), parks are ranked by 400 m street access. street_gain_400m is the standalone gain. additional_after_previous_400m discounts homes served by earlier options. extra_homes keeps the 250 m direct comparison. Check the placement, budget, existing trees and school approach. Quote one site at a time and recompute after building.
 - Use city_greenways(center,radius) to shortlist connected streets near parks and schools. Midpoint screening cannot catch every stop. Confirm street IDs with the map and batch preview. Keep an exit for future expansion before zoning.

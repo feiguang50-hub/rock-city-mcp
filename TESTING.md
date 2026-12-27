@@ -72,9 +72,13 @@ Readiness for other clients requires a real independent trial. Mock tests do not
 
 Run `python package_local.py --source-only` from a clean checkout to create a source ZIP and SHA-256 sidecar in `dist/`. This requires Git and the standard library only.
 
-From a clean local Git checkout with a reviewed runtime, Bridge 4.6 DLL and 4.5 rollback DLL staged locally, run Python on package_local.py. It exports tracked files from HEAD and separately builds a Windows portable archive. Inspect the checksums and extract to a new directory for testing. No upload step is included.
+From a clean local Git checkout with a reviewed runtime, Bridge 4.7 DLL and 4.6 rollback DLL staged locally, run Python on package_local.py. It exports tracked files from HEAD and separately builds a Windows portable archive. Inspect the checksums and extract to a new directory for testing. No upload step is included.
 
-## Bridge 4.6 checks on a disposable save
+## Bridge 4.7 vehicle sampling
+
+Run `python app/test_maps_live.py` while paused. Confirm the motion sample uses the same frame as the road data, and that unmatched counts never exceed observations. On a disposable save, compare a single observation with `city_watch(wait=true, seconds=24, report="plan")`. Check that the distinct frame count grows, that a stopped bus alone cannot create a cluster and that overlap counts never exceed either input. Bridge 4.6 should omit motion and still report density. A successful build or simulated data test cannot establish game-side vehicle attribution.
+
+## Bridge 4.6 and 4.7 checks on a disposable save
 
 1. Capture city_expansion twice with compare=false and true. Confirm matching owned boundary counts at the paused frame. Check the region map against known links. Requery all prices after a purchase.
 2. Checkpoint before city_repair. Use the inspected ID, build index, cost and frame. Check a stale quote is refused, a successful repair leaves the inspection list and service links remain intact. Do not induce damage just to run this test.

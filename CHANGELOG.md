@@ -1,6 +1,12 @@
 # Changes
 
-## Unreleased · 1.5.0.dev2
+## Unreleased · 1.5.0.dev3
+
+- Compare removing one bus stop with moving it to a nearby aligned curb. Report gains and losses at two radii from one paused observation.
+- Add experimental per-road vehicle counts to plan reports on Bridge 4.7. The server still supports 4.6, where these fields are absent.
+- For local deployments on main, the rollback slot is now `mod/backup-v46`. Keep the previous DLL before rebuilding.
+
+## 1.5.0.dev2
 
 - Compare direct distances and connected street access for stops, schools and parks with city_coverage. Check specific detours and search for missing service near unserved homes.
 - Rank park sites by additional homes within 400 m along streets. Break ties by school proximity and tree-lined frontage. Avoid counting the same home twice in a sequence.

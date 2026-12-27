@@ -20,7 +20,7 @@ def capture(session,center=None,span=0,grid=0,detail=True,regional=False):
     def get(*a):return request(*a,expected=session)
     a=get('summary')
     s=a['state']
-    if (s['version'],s['revision']) not in ((4,3),(4,4),(4,5),(4,6)):raise ValueError('Requires Bridge 4.4')
+    if (s['version'],s['revision']) not in ((4,3),(4,4),(4,5),(4,6),(4,7)):raise ValueError('Requires Bridge 4.4')
     d=dict(state=s,roads=a['traffic']['segments'],buildings=get('footprints')['buildings'],
            links=a['alerts']['links'],alerts=[v for v in a['alerts']['sites_and_alerts'] if v[4:]!=['None','None']],
            lines=a['transit']['lines'],blocks=get('blocks')['blocks'],samples=[],details={})

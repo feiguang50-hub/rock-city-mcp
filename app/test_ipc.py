@@ -65,6 +65,10 @@ async def run():
 
                     start = await call("city_start")
                     assert start["ready"] and start["state"]["city"] == "测试城市"
+                    assert not start["vehicle_motion"] and start["bridge"] == "4.6"
+                    version["revision"] = 7
+                    upgraded = await call("city_start")
+                    assert upgraded["vehicle_motion"] and upgraded["bridge"] == "4.7"
                     sid = start["session"]
                     q = await call(
                         "city_build_preview",

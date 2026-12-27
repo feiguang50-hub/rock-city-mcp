@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 $root = Join-Path ([IO.Path]::GetTempPath()) ('rockcity-test-' + [guid]::NewGuid().ToString('N'))
 $mods = Join-Path $root 'Dummy Mods'
-$previous = Join-Path $root 'backup-v45'
+$previous = Join-Path $root 'backup-v46'
 $name = 'RockCityBridge4.dll'
 $deploy = Join-Path $root 'deploy.ps1'
 $installed = Join-Path $mods "RockCityBridge4\$name"
@@ -14,7 +14,7 @@ try {
     New-Item -ItemType Directory -Path $previous | Out-Null
     $src = Join-Path $root 'Stub.cs'
     foreach ($folder in @($root, $previous)) {
-        $version = if ($folder -eq $root) { 6 } else { 5 }
+        $version = if ($folder -eq $root) { 7 } else { 6 }
         Set-Content -LiteralPath $src -Value "public class Stub { public const int Version = $version; }" -Encoding ASCII
         & $compiler /nologo /target:library "/out:$folder\$name" $src
         if ($LASTEXITCODE) { throw 'Stub compilation failed' }

@@ -217,3 +217,96 @@ def search_streets(network, outside, radius):
         )
         covered |= reached
     return selected
+
+
+def stop_review(read, network, homes, lines, rows, details, stop, radius):
+    """Evaluate one stop at a time. Restrict moves to nearby, aligned curbs."""
+    number, ordinal = stop
+    buses = [line for line in lines if line["type"] == "Bus"]
+    matches = [line for line in buses if line["number"] == number]
+    if len(matches) != 1 or not 1 <= ordinal <= len(matches[0]["stops"]):
+        raise ValueError("Use one unique bus line number and a 1-based stop ordinal from city_lines")
+    line = matches[0]
+    point = line["stops"][ordinal - 1]
+    origin = network.attach(point)
+    if origin is None:
+        raise ValueError("The current stop cannot be assigned to a street")
+    by_id = {row[0]: row for row in rows}
+    street = by_id[origin.segment]
+    flags = details[origin.segment][2].split(", ")
+    if not {"StopRight", "StopLeft", "StopAll"}.intersection(flags):
+        raise ValueError("Nearest road lacks a stop flag. Inspect the stop manually.")
+
+    # Remove just this occurrence. Another line may serve the same location.
+    others = [
+        network.attach(p)
+        for bus in buses for j, p in enumerate(bus["stops"], 1)
+        if bus is not line or j != ordinal
+    ]
+    second = 400 if radius < 400 else 250
+    limit = max(radius, second)
+    remaining = network.distances(others, limit=limit)
+    attached = [(i, network.attach(p)) for i, p in homes]
+    exposed = [(i, h, remaining(h)) for i, h in attached if h is not None]
+
+    def reach(link):
+        distance = network.distances([link], limit=limit)
+        primary, check = set(), set()
+        for i, h, alternate in exposed:
+            d = distance(h)
+            if d <= radius < alternate:
+                primary.add(i)
+            if d <= second < alternate:
+                check.add(i)
+        return primary, check
+
+    reliant, second_reliant = reach(origin)
+    nearby = []
+    for node in street[1:3]:
+        for _, _, key in network.adjacent[node]:
+            if key == origin.segment or key in nearby:
+                continue
+            row = by_id[key]
+            common = street[3] if street[1] == node else street[4]
+            start = street[4] if street[1] == node else street[3]
+            end = row[4] if row[1] == node else row[3]
+            length = dist(start, common) * dist(common, end)
+            dot = sum((b - a) * (c - b) for a, b, c in zip(start, common, end))
+            if length and dot >= 0.9 * length:
+                nearby.append(key)
+
+    old_mid = details[origin.segment][5]
+    alternatives = []
+    if nearby:
+        for key, curb, snapped in read("busstops", *nearby)["candidates"]:
+            mid = details[key][5]
+            # Keep the same side even if the next segment was built in reverse.
+            if sum((a - b) * (c - d) for a, b, c, d in zip(point, old_mid, curb, mid)) <= 0:
+                continue
+            if any(dist(p, snapped) < 64 for j, p in enumerate(line["stops"], 1) if j != ordinal):
+                continue
+            target = network.attach(snapped, segment=key)
+            if target is None:
+                continue
+            served, second_served = reach(target)
+            lost, gained = reliant - served, served - reliant
+            alternatives.append(dict(
+                segment=key, point=snapped, density=by_id[key][5],
+                lost=len(lost), gained=len(gained), net=len(gained) - len(lost),
+                second_radius=dict(lost=len(second_reliant - second_served),
+                                   gained=len(second_served - second_reliant)),
+                lost_examples=sorted(lost)[:4], gained_examples=sorted(gained)[:4],
+            ))
+    alternatives.sort(key=lambda a: (a["lost"], -a["gained"], a["density"], a["segment"]))
+    return dict(
+        metric="street", radius=radius, line=number, ordinal=ordinal, point=point,
+        segment=origin.segment, density=street[5], homes=len(homes),
+        unattached_homes=sum(h is None for _, h in attached),
+        unattached_other_stops=others.count(None),
+        lost_if_removed=len(reliant), lost_examples=sorted(reliant)[:8],
+        second_radius=dict(radius=second, lost_if_removed=len(second_reliant)),
+        alternatives=alternatives[:4],
+        method="Any bus line within radius. Each move replaces only the selected stop. "
+        "Adjacent aligned roads and approximate curb side only. Density is a snapshot. "
+        "Check direction, routing and passenger demand. No route was changed.",
+    )

@@ -72,6 +72,71 @@ def groups(edges, straight):
         yield chain
 
 
+def supports_motion(state):
+    return (state.get("version"), state.get("revision")) == (4, 7)
+
+
+def collect(snap, history, observations):
+    """Keep road identity with each vehicle sample, including reused segment IDs."""
+    frame = snap["state"]["frame"]
+    rows = snap["traffic"]["segments"]
+    record = sample(snap["state"], rows)
+    history.append(record)
+    if "motion" in snap:
+        counts = snap["motion"]
+        index = {r[0]: r[1:] for r in counts["rows"]}
+        observations[frame] = (
+            counts["observed"], counts["unmatched"],
+            {key: index.get(key[0], (0, 0, 0, 0, 0)) for key in record[2]},
+        )
+
+
+def motion_stats(rows, details, lines, observations, watched):
+    """A repeated cluster of stationary vehicles suggests a queue, not its cause."""
+    totals = sum(n for n, _, _ in observations.values())
+    unmatched = sum(missing for _, missing, _ in observations.values())
+    stop_points = [
+        (line["number"], j, point)
+        for line in lines if line["type"] == "Bus"
+        for j, point in enumerate(line["stops"], 1)
+    ]
+    ranked = []
+    for row in rows:
+        i, u, v, p, q = row[:5]
+        key = i, u, v, tuple(p), tuple(q)
+        data = [frame.get(key) for _, _, frame in observations.values()]
+        if None in data:
+            continue
+        # Only count a cluster if at least three non-bus vehicles are still.
+        clusters = sum(still >= 3 for _, still, _, _, _ in data)
+        if not clusters and i not in watched:
+            continue
+        entry = dict(
+            segment=i,
+            peak_still=max(still for _, still, _, _, _ in data),
+            peak_blocked=max(blocked for _, _, blocked, _, _ in data),
+            cluster_frames=clusters,
+            bus_frames=sum(buses > 0 for _, _, _, buses, _ in data),
+            dwell_frames=sum(dwell > 0 for _, _, _, _, dwell in data),
+            both_frames=sum(still >= 3 and dwell > 0 for _, still, _, _, dwell in data),
+        )
+        info = details.get(i)
+        if info and {"StopLeft", "StopRight", "StopAll"} & set(info[2].split(", ")):
+            matches = [[n, j] for n, j, xy in stop_points if dist(xy, info[5]) <= 20]
+            if matches:
+                entry["nearby_line_stop"] = matches[:4]
+        ranked.append(entry)
+
+    ranked.sort(key=lambda r: (-r["cluster_frames"], -r["peak_still"], r["segment"]))
+    top = [r for r in ranked if r["segment"] not in watched][:3]
+    return dict(
+        samples=len(observations), vehicle_samples=totals, unmatched=unmatched,
+        segments=[r for r in ranked if r["segment"] in watched] + top,
+        method="Cluster = 3+ nearly stationary non-buses. Dwell = stopped line bus near a stop. "
+        "Both counts overlap in sampled frames only. Nearby stops are [line number, stop ordinal].",
+    )
+
+
 def traffic(rows, details, stops, history, target):
     frames = {f: (flow, data) for f, flow, data in history}
     n = len(frames)
@@ -337,13 +402,19 @@ def pulse(read, snap=None):
     )
 
 
-def plan(read, history=()):
+def plan(read, history=(), observations=None):
     snap = read("summary")
     s = snap["state"]
     if not s["paused"]:
         raise ValueError(
             "Pause first for a consistent review, or use city_watch with wait and report=plan"
         )
+    observations = {} if observations is None else observations
+    if supports_motion(s) and s["frame"] not in observations:
+        motion = read("motion")
+        if motion["state"]["frame"] != s["frame"] or not motion["state"]["paused"]:
+            raise ValueError("Frame changed during motion sample")
+        collect(motion, [], observations)
     rows = snap["traffic"]["segments"]
     homes = [r[2] for r in read("footprints")["buildings"] if r[6] == "Residential"]
     svc = read("services")
@@ -353,6 +424,9 @@ def plan(read, history=()):
         v[0]: v for group in chunks(rows, 64) for v in read("roadinfo", *(r[0] for r in group))["roads"]
     }
     flow, peak = traffic(rows, details, stops, [*history, sample(s, rows)], types.get(FOUR))
+    if observations:
+        watched = {v["segment"] for v in flow["busiest_excluded"]}
+        flow["motion"] = motion_stats(rows, details, snap["transit"]["lines"], observations, watched)
     anchors = [
         (r[1], r[2])
         for r in svc["facilities"]

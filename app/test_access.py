@@ -42,6 +42,44 @@ class Access(unittest.TestCase):
             crossing.distances([crossing.attach((0, 0))])(crossing.attach((50, 70))), inf
         )
 
+    def test_curb_side_and_shared_stop(self):
+        rows = [
+            [1, 1, 2, [0, 0], [100, 0], 90, 100],
+            [2, 3, 2, [200, 0], [100, 0], 70, 100],
+            [3, 2, 4, [100, 0], [100, 100], 5, 100],
+        ]
+        net = access.Streets((i, a, b, [p, q]) for i, a, b, p, q, *_ in rows)
+        info = {1: [1, "", "Created, StopRight", None, None, [50, 0]],
+                2: [2, "", "Created", None, None, [150, 0]]}
+        lines = [dict(type="Bus", number=8, stops=[[50, 4]])]
+        homes = [(1, [40, 0]), (2, [110, 0]), (3, [160, 0])]
+
+        def read(name, *args):
+            self.assertEqual((name, args), ("busstops", (2,)))
+            return dict(candidates=[[2, [150, -7], [150, -4]], [2, [150, 7], [150, 4]]])
+
+        def check(stop):
+            return access.stop_review(read, net, homes, lines, rows, info, stop, 65)
+
+        result = check((8, 1))
+        self.assertEqual(result["lost_if_removed"], 2)
+        self.assertEqual(result["second_radius"], dict(radius=400, lost_if_removed=3))
+        self.assertEqual(result["alternatives"][0]["second_radius"], dict(lost=0, gained=0))
+        self.assertEqual(len(result["alternatives"]), 1)
+        candidate = result["alternatives"][0]
+        self.assertEqual(candidate["point"], [150, 4])
+        self.assertEqual((candidate["lost"], candidate["gained"], candidate["net"]), (1, 1, 0))
+        lines.append(dict(type="Bus", number=3, stops=[[50, 4]]))
+        self.assertEqual(check((8, 1))["lost_if_removed"], 0)
+        self.assertRaises(ValueError, check, (8, 0))
+        lines.append(lines[0])
+        self.assertRaises(ValueError, check, (8, 1))
+
+    def test_stop_review_requires_citywide_street_bus(self):
+        for kwargs in [{}, dict(metric="street", service="park"),
+                       dict(metric="street", box=(0, 0, 1, 1))]:
+            self.assertRaises(ValueError, assistant_tools.city_coverage, "s", stop=(1, 1), **kwargs)
+
     def test_endpoint_limits(self):
         d = self.net.distances([self.net.attach([0, 0])], limit=100)
         self.assertEqual(d(self.net.attach((100, 0))), 100)

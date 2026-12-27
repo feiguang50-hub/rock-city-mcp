@@ -20,6 +20,58 @@ class Review(unittest.TestCase):
     def stats(self, h, stops=()):
         return review.traffic(self.rows, self.info, stops, h, 42)[0]
 
+    def test_stationary_cluster_and_dwell_are_distinct(self):
+        observations = {}
+        history = []
+        for frame, still, dwelling in ((1, 0, 1), (2, 3, 0), (3, 4, 1), (3, 4, 1)):
+            snap = dict(
+                state=dict(frame=frame, traffic_flow=88), traffic=dict(segments=self.rows),
+                motion=dict(observed=10, unmatched=2, rows=[[1, 7, still, min(2, still), 1, dwelling]]),
+            )
+            review.collect(snap, history, observations)
+        self.info[1] = [1, review.BASIC, "Created, StopRight", None, None, [120, 0]]
+        lines = [dict(type="Bus", number=6, stops=[[120, 4]])]
+        report = review.motion_stats(self.rows, self.info, lines, observations, {1, 2})
+        self.assertEqual((report["samples"], report["vehicle_samples"], report["unmatched"]), (3, 30, 6))
+        first, empty = report["segments"]
+        self.assertEqual(first["nearby_line_stop"], [[6, 1]])
+        self.assertEqual(first["cluster_frames"], 2)
+        self.assertEqual(first["dwell_frames"], 2)
+        self.assertEqual(first["both_frames"], 1)
+        self.assertEqual(first["peak_blocked"], 2)
+        self.assertEqual(empty["peak_still"], 0)
+        self.rows[0][1] = 88
+        recycled = review.motion_stats(self.rows, self.info, lines, observations, {1})
+        self.assertFalse(recycled["segments"])
+
+    def test_motion_compatibility(self):
+        self.assertFalse(review.supports_motion(dict(version=4, revision=6)))
+        self.assertTrue(review.supports_motion(dict(version=4, revision=7)))
+        self.assertFalse(review.supports_motion(dict(version=5, revision=7)))
+        self.assertFalse(review.supports_motion({}))
+
+    def test_watch_uses_motion_only_when_available(self):
+        for revision, expected in ((6, "summary"), (7, "motion")):
+            frame = dict(version=4, revision=revision, frame=5, traffic_flow=91)
+            commands = []
+
+            def read(name):
+                commands.append(name)
+                if name == "state":
+                    return frame
+                data = dict(state=frame, traffic=dict(segments=self.rows))
+                if name == "motion":
+                    data.update(motion=dict(observed=0, unmatched=0, rows=[]))
+                return data
+
+            with patch.object(server.assistants, "reader", return_value=read), patch.object(
+                server.background, "watch", return_value=dict(paused=True, run_status="elapsed")
+            ), patch.object(review, "plan", return_value={}) as plan:
+                result = server.city_watch("x", seconds=1, wait=True, report="plan")
+            self.assertTrue(result["stop_verified"])
+            self.assertEqual(commands, ["state", expected])
+            self.assertEqual(bool(plan.call_args.args[2]), revision == 7)
+
     def test_repeat_frame(self):
         self.assertFalse(self.stats(self.history(100) * 5)["upgrades"])
 

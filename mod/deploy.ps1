@@ -2,11 +2,11 @@ param([switch]$Rollback,[switch]$VerifyOnly,[string]$ModsRoot="$env:LOCALAPPDATA
 $ErrorActionPreference='Stop'
 $name='RockCityBridge4.dll'
 $target=Join-Path (Join-Path $ModsRoot 'RockCityBridge4') $name
-$old=Join-Path $PSScriptRoot "backup-v45\$name"
+$old=Join-Path $PSScriptRoot "backup-v46\$name"
 $new=Join-Path $PSScriptRoot $name
 if ($Rollback) { $source=$old; $prior=$new } else { $source=$new; $prior=$old }
 if (!(Test-Path -LiteralPath $source -PathType Leaf)) {
-    if ($Rollback) {throw 'Rollback requires your saved prior DLL in mod\backup-v45. Source checkouts do not bundle it.'}
+    if ($Rollback) {throw 'Rollback requires your saved prior DLL in mod\backup-v46. Source checkouts do not bundle it.'}
     throw 'Build RockCityBridge4.dll first using mod\build.ps1 -Game <game directory>.'
 }
 $wanted=(Get-FileHash -LiteralPath $source).Hash
@@ -15,7 +15,7 @@ $exists=Test-Path -LiteralPath $target
 if ($exists){
     $installed=(Get-FileHash -LiteralPath $target).Hash
     if ($installed -eq $wanted){Write-Output "Verified $target $wanted";return}
-    if ((!(Test-Path -LiteralPath $prior) -or $installed -ne (Get-FileHash -LiteralPath $prior).Hash) -and $installed -ne '9EA0B9BC14F437FF2C4FD896013FD0FE5E8C7EAE821A4DD8736A5B4B1EFF2BD6'){throw 'Installed DLL differs from known version. Preserve and inspect before replacing.'}
+    if (!(Test-Path -LiteralPath $prior) -or $installed -ne (Get-FileHash -LiteralPath $prior).Hash){throw 'Installed DLL differs from known version. Preserve and inspect before replacing.'}
 }
 if ($VerifyOnly){throw 'Requested version is not installed'}
 if (Get-Process Cities -ErrorAction SilentlyContinue){throw 'Close Cities before deployment'}
