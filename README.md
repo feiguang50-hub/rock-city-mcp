@@ -1,34 +1,38 @@
-# Rock City MCP · 1.3.0-beta.4
+# Rock City MCP · 1.4.0-beta.1
 
 [中文安装与操作](README.zh-CN.md) · [Agent handbook](PLAYBOOK.md) · [Local testing](TESTING.md)
 
-Manage Cities: Skylines **1** on Windows x64 from an AI client that can start a local stdio MCP process. Rock City Bridge 4.5 runs inside the game. The Python server exchanges requests with it through local files. No server port or model key is required. The AI client may send tool results to its own provider. Use one operator at a time.
+Manage Cities: Skylines **1** on Windows x64 from an AI client that can start a local stdio MCP process. Rock City Bridge 4.6 runs inside the game. The Python server exchanges requests with it through local files. No server port or model key is required. The AI client may send tool results to its own provider. Use one operator at a time.
 
-## Growth planning in beta 4
+## Regional management
+
+Call city_expansion while paused for cross-border links and district coverage. Set compare=false to skip unowned terrain scans. Use city_dispatch to review waste service, then city_waste_cycle in play to apply a single transfer decision and simulate briefly. Check for remaining emptying flags. Inspect city_repairs before quoting any in-place recovery. Save a checkpoint and recheck utilities after rebuilding. See PLAYBOOK.md for limitations.
+
+## Growth planning
 
 Pause and call `city_horizon(session,target=15000)` in any mode. Pass the returned baseline as previous after each simulation window. It retains peak per-resident loads and gives earlier reservations priority when still eligible. In play, pass exclude to city_zone_plan to leave room for civic sites and future road connections. See PLAYBOOK.md for limits.
 
 ## Operating modes
 
-For existing cities, pick the optional **focus** configuration to expose only 18 tools for observation, simulation, upgrading streets, civic placement and saving. This mode can edit the city. Keep play for full construction and observe for read-only work.
+For existing cities, pick the optional **focus** configuration to expose only 22 tools for observation, simulation, upgrading streets, civic placement and saving. This mode can edit the city. Keep play for full construction and observe for read-only work.
 
 Use city_review for a short pulse. Run city_watch with wait=true, report="plan" and seconds=24 to sample traffic and return a single report. Compare equal windows after allowing post-construction traffic to settle. The model sees a summary, while the server still queries the game. Do not treat payload reductions as measured token savings.
 
-## Bridge 4.5
+## Bridge 4.6
 
-Pair with Bridge 4.5. Use city_bus_status before assuming a bus milestone is locked. A depot can be buildable before the line tool unlocks. city_greenways searches for connected streets by schools and parks. city_watch can return a fresh health check with wait=true for intervals of 30 seconds or less. See the handbook for startup limits and geometric checks. Maps use Chinese labels and require a supported CJK font in Windows Fonts.
+Pair with Bridge 4.6. Use city_bus_status before assuming a bus milestone is locked. A depot can be buildable before the line tool unlocks. city_greenways searches for connected streets by schools and parks. city_watch can return a fresh health check with wait=true for intervals of 30 seconds or less. See the handbook for startup limits and geometric checks. Maps use Chinese labels and require a supported CJK font in Windows Fonts.
 
 ## Portable Windows build
 
 1. Extract the whole archive into a writable directory. Run `check.cmd` for an optional offline test with a disposable city simulator.
-2. With the game closed, run `install-mod.cmd` if Bridge 4.5 is missing. Enable it in Content Manager and load a city. Existing 4.5 installations can stay in place.
+2. With the game closed, run `install-mod.cmd` if Bridge 4.6 is missing. Enable it in Content Manager and load a city. Existing 4.6 installations can stay in place.
 3. Run `setup.cmd`. Pick **one** generated config under `config/`. Merge the rockcity entry into the client's existing MCP settings. Restart the connection. Regenerate and reimport after moving the folder.
 
 | Mode | mcpServers | Codex TOML | VS Code servers |
 |---|---|---|---|
-| Observe · 34 tools | observe.json | observe.toml | observe.vscode.json |
-| Focus · 18 tools | focus.json | focus.toml | focus.vscode.json |
-| Play · 58 tools | play.json | play.toml | play.vscode.json |
+| Observe · 37 tools | observe.json | observe.toml | observe.vscode.json |
+| Focus · 22 tools | focus.json | focus.toml | focus.vscode.json |
+| Play · 63 tools | play.json | play.toml | play.vscode.json |
 
 Start in observe mode. It includes the spatial and diagnostic helpers. Play adds simulation control, budgets, construction and saves. Direct server invocation defaults to observe. Use the generated play config with explicit `--play` to edit. A successful handshake with ready=false means the bridge is not ready for this client yet. Read the reason returned by city_start.
 

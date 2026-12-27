@@ -14,7 +14,7 @@ def request(command, *args, expected=None):
     sid = session()
     if expected is not None and expected != sid:
         raise RuntimeError("Session changed. Inspect city again.")
-    read_only = command in ("state","roads","blocks","utilities","survey","footprints","services","sites","lines","busstops","roadinfo","savestatus","roadtypes","waste","shore") or (command in ("tiles","budgets") and not args)
+    read_only = command in ("state","landscape","repairs","roads","blocks","utilities","survey","footprints","services","sites","lines","busstops","roadinfo","savestatus","roadtypes","waste","shore") or (command in ("tiles","budgets") and not args)
     if command=="summary" and not args:read_only=True
     if not read_only and not expected:
         raise ValueError("Use session from city_state before writing")

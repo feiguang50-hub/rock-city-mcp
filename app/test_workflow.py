@@ -24,7 +24,7 @@ class Fixture:
     def reply(self, cmd, *args):
         state = dict(
             version=4,
-            revision=5,
+            revision=6,
             session=SID,
             city="Sandbox",
             frame=42,

@@ -10,7 +10,7 @@ def main():
         raise RuntimeError("Version 4.1 not active")
     def read(c,*a):
         return request(c,*a,expected=sid)
-    if start.get("revision",0)<5:raise RuntimeError("Need 4.5")
+    if start.get("revision",0)<6:raise RuntimeError("Need 4.6")
     assert any(row[1]=="Basic Road" for row in read("roadtypes")["types"])
     waste=read("waste")["sites"]
     shore=read("shore")

@@ -34,7 +34,7 @@ def main():
             ".jsonl",
         }:
             raise ValueError(path)
-    binaries = [BASE / "mod" / p for p in ("RockCityBridge4.dll", "backup-v44/RockCityBridge4.dll")]
+    binaries = [BASE / "mod" / p for p in ("RockCityBridge4.dll", "backup-v45/RockCityBridge4.dll")]
     for f in [*binaries, BASE / "runtime/python.exe", BASE / "runtime/LICENSE.txt"]:
         if not f.is_file():
             raise FileNotFoundError(f)

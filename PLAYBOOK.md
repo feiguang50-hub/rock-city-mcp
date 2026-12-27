@@ -1,5 +1,5 @@
 # Rock City MCP | AI operator guide
-Cities: Skylines 1, Windows, Rock City Bridge 4.5. No previous chat or known city is required.
+Cities: Skylines 1, Windows, Rock City Bridge 4.6. No previous chat or known city is required.
 Use the user's language. Work on the user's requested city and objective only. Do not start or stop the game yourself unless asked. Keep the user's mouse and keyboard free.
 
 ## Efficient existing-city review
@@ -69,3 +69,10 @@ Use city_map(layer="streets"), city_road_info and city_road_types. Save a new ch
 2. Inspect city_map. The planner probes up to 32 straight cardinal exits and 128 low-density frontage blocks by centre, preferring nearby bus stops. Park and bus proximity use 250 m straight lines. Confirm road crossings, slopes, civic fit and service coverage. Pass exclude to city_zone_plan for this round. It affects only that call. Other blocks can still overlap a site.
 3. Use bounded city_watch. After frames advance, pass the returned horizon baseline as previous to the next city_horizon in this session. This carries peak per-capita demand and prioritizes eligible sites. Reset after structural changes if needed. Landfill estimated_days_left extrapolates positive net storage change over at least seven in-game days at unchanged capacity. Emptying and transfers can distort it. Null means no estimate. Check city_waste separately for truck use. Repeat traffic windows before widening roads.
 4. For city_road_batch_apply pass the quote total_cents as max_cents.
+
+## Regional growth and maintenance
+
+- Pause and inspect city_expansion. Use city_map with layer=region to locate border densities, bus stops, parks, waste facilities and collection alerts. Crossings count segments by endpoints, including highways. Check their types and routes. A 7 by 7 dry-ground and slope sample cannot establish site feasibility. Prefer multiple separated entrances. Requote every tile after a purchase. Reserve the next exits before zoning. Survey water and power at the far edge of each block.
+- city_dispatch uses active facilities, processing buffer space and buildings reporting garbage. It recommends draining the fullest site from 85% if spare plant space is at least 180000 and there is at most one collection alert. Resume collection if its load falls to 70%, other storage hits 98%, buffers fall below 60000 or four buildings report trouble. These are operating heuristics. Review individual routes and vehicles with city_waste.
+- In play, city_waste_cycle takes one decision, runs a guarded interval and checks whether to stop a transfer. It may leave native emptying active. Check city_waste before saving. If interrupted inspect both city_state and city_waste. Avoid replaying mutations.
+- Inspect city_repairs. Only use an unblocked result, after a separate checkpoint. Send building, build, cost_cents and the inspected frame to city_repair. A successful rebuild clears the collapsed state through native relocation in place. The game calculates cost, which can be zero for poles. Private buildings, active fires, compound facilities and unfinished search operations are excluded. Recheck power links, flags and readiness after advancing.

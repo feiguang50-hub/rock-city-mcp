@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 from math import pi
 import horizon
+import metro
 import planning as p
 from assistant_tools import RoadBatches
 
@@ -36,6 +37,64 @@ class Plans(unittest.TestCase):
             self.assertRaises(ValueError, horizon.project, state, svc, 2000, 20, prev)
         self.assertRaises(ValueError, horizon.project, state, svc, 990, 20)
         self.assertRaises(ValueError, horizon.project, state, svc, 2000, 41)
+
+    def test_transfer(self):
+        def site(i, stored, processing=0, emptying=False):
+            return dict(
+                id=i,
+                build=i + 1,
+                active=True,
+                processing=processing,
+                stored=stored,
+                capacity=1000000,
+                vehicles=2,
+                emptying=emptying,
+            )
+
+        w = dict(sites=[site(1, 910000), site(2, 800000), site(3, 400000, 3000)], generation=1)
+        self.assertEqual(metro.dispatch(w, 0)["action"], dict(building=1, build=2, enabled=True))
+        self.assertIsNone(metro.dispatch(w, 3)["action"])
+        w["sites"][0]["emptying"] = True
+        self.assertIsNone(metro.dispatch(w, 0)["action"])
+        self.assertFalse(metro.dispatch(w, 5)["action"]["enabled"])
+        w["sites"][1]["stored"] = 990000
+        self.assertFalse(metro.dispatch(w, 0)["action"]["enabled"])
+        w["sites"] = w["sites"][1:]
+        self.assertIsNone(metro.dispatch(w, 0)["action"])
+
+    def test_boundaries(self):
+        tiles = [[12, 1, False, 0, [0, 0]], [17, 2, False, 0, [0, 1920]]]
+        roads = [[1, 2, 3, [0, 880], [0, 976], 25, 96], [4, 5, 6, [0, 1400], [0, 1500], 80, 100]]
+        homes = [[1, "a", [0, 960], 4, 4, 0, "Residential"]]
+        old, new = metro.districts(tiles, roads, homes, [[0, 880]], [])
+        self.assertEqual(old["homes"], 0)
+        self.assertEqual(new["homes"], 1)
+        self.assertEqual(new["crossings"], 1)
+        self.assertEqual(new["bus_250m"], 1)
+        self.assertEqual(new["park_250m"], 0)
+        self.assertEqual(old["busiest"][0]["other"], 17)
+
+    def test_expansion(self):
+        state = dict(frame=45, paused=True)
+
+        def read(cmd, *args):
+            if cmd == "state":
+                return state
+            if cmd == "tiles":
+                return dict(tiles=[[12, 1, False, 0, [0, 0]], [17, 0, True, 123, [0, 1920]]])
+            if cmd == "roads":
+                return dict(segments=[[5, 6, 7, [0, 780], [0, 876], 10, 96]])
+            if cmd == "landscape":
+                self.assertLessEqual(len(args), 64)
+                return dict(points=[[[x, z], 110, 0, z < 960] for x, z in zip(args[::2], args[1::2])])
+            return {"buildings": [], "facilities": [], "lines": []}
+
+        result = metro.expansion(read)
+        self.assertEqual(result["tiles"][0]["gentle_dry_pct"], 100)
+        self.assertEqual(result["tiles"][0]["access"][0]["node"], (0, 876))
+        self.assertEqual(metro.expansion(read, False)["tiles"], [])
+        state["paused"] = False
+        self.assertRaises(ValueError, metro.expansion, read)
 
     def test_storage(self):
         first = {}

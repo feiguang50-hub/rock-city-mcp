@@ -1,8 +1,14 @@
-# Rock City MCP 1.3.0-beta.4 ｜ 都市天际线一代
+# Rock City MCP 1.4.0-beta.1 ｜ 都市天际线一代
 
-Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 和固定版本的 MCP 依赖。无需另外安装 Python、联网下载依赖或提供模型密钥。游戏、DLC、存档和 AI 客户端需自备。服务通过本机标准输入输出通信，不监听网络端口。只适用于能在游戏所在 Windows 用户下启动本地 stdio 服务的客户端。
+Windows x64 便携版，随附 Rock City Bridge 4.6、源码、CPython 3.13.12 和固定版本的 MCP 依赖。无需另外安装 Python、联网下载依赖或提供模型密钥。游戏、DLC、存档和 AI 客户端需自备。服务通过本机标准输入输出通信，不监听网络端口。只适用于能在游戏所在 Windows 用户下启动本地 stdio 服务的客户端。
 
-## Beta 4 长期规划
+## 1.4 跨区经营
+
+- 暂停后用 city_expansion 查看各区住宅、就业建筑、公交和公园覆盖、跨界道路及可买地块。只查已购区用 compare=false。用 city_map 的 region 图层查看跨区路段密度和服务分布。新地块采样按 240 米间距估算，不能保证地块可建。购买后重新询价。
+- city_dispatch 提供收运或转运建议。游玩模式下 city_waste_cycle 能执行一次调度，再推进 5 至 30 秒并复查。转运可能持续到下轮，结束前检查 city_waste 的 emptying。保留至少一座填埋场收运。游戏自行分派车辆。
+- city_repairs 返回受损建筑、阻塞原因和原地重建价格。先另存，用原值向 city_repair 提交 building、build、cost_cents 和 frame。仅支持电杆和满足重建条件的单体公共设施。维修后检查管网、电网和实际运营。断线要单独重接。
+
+## 长期规划
 
 暂停后调用 `city_horizon(session,target=15000)`。每轮推进后把上次返回的 baseline 原样传给 previous，工具会保留各项人均需求峰值，按人口阶段估算水、电、排污与学位缺口。水电排污默认预留 12%，学位按预计人数计算。容量为当前值，天气、预算和人口结构都会影响结果。两次观测相隔至少 7 个游戏日且库容相同时，按填埋净增量估算剩余天数。转运会影响估计，空值表示数据不足或没有净增长。
 
@@ -10,13 +16,13 @@ Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 �
 
 ## 使用建议
 
-- 初次查看选 observe，经营已有城市的道路和景观可选 focus。focus 有写入权限，只暴露 18 项工具。需要新建道路、铺管、调预算或开公交线路时用 play。各配置只启用一份。
+- 初次查看选 observe，经营已有城市的道路和景观可选 focus。focus 有写入权限，只暴露 22 项工具。需要新建道路、铺管、调预算或开公交线路时用 play。各配置只启用一份。
 - 日常查询用 city_review。暂停时加 detail="plan" 查看绿化、站点和公园覆盖。单次快照不会建议扩容。
 - 采样用 city_watch，传入当前 session、seconds=24、wait=true、report="plan"。改造后先等车流恢复，再用相同参数复测。只需简短结果则用 report="pulse"。工具内部仍会向游戏发出多次读取。
 - 持续高密度指至少 3 个不同帧的样本中有三分之二或以上密度达到 70。推荐排除已绿化路段、受保护道路和站点附近路段。观察均值与高密度总长，防止拥堵转移。密度不能直接换算成通勤时间。
 - 林荫路候选优先连接现有树带、学校、公园与住宅。公园收益按新增直线 250 米内住宅栋数估算，各方案收益不能直接相加。无合适用地会返回空列表。报价和施工仍需分开调用。
 
-## Bridge 4.5 功能
+## Bridge 4.6 功能
 
 - 先用 city_bus_status 区分线路解锁、车库可建、启用和派车。即使线路未开放，也可能已经可以建设车库。提供 point 可在附近搜索场地。确认价格和道路连接后用 city_service_preview 和 city_build_apply 建设，推进少量时间再复查。
 - city_greenways 推荐邻近学校、公园的连续低密度道路，按路段中点近似排除站点。只提供建议，需逐批报价。原版同宽林荫路和紧凑四车道可以参与路边设施选址。
@@ -26,11 +32,11 @@ Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 �
 
 ## 三步开始
 
-1. 将整个目录解压到固定、可写的位置。首次使用请退出游戏，运行 install-mod.cmd，成功后在游戏内容管理器中启用 Rock City Bridge 4.5 并载入一座城市。本机已安装相同版本时可跳过安装。安装脚本会校验 DLL，拒绝覆盖未知版本。退出游戏后运行 mod\deploy.ps1 -Rollback 可回到 4.4，回退后请配套使用旧版服务。
+1. 将整个目录解压到固定、可写的位置。首次使用请退出游戏，运行 install-mod.cmd，成功后在游戏内容管理器中启用 Rock City Bridge 4.6 并载入一座城市。本机已安装相同版本时可跳过安装。安装脚本会校验 DLL，拒绝覆盖未知版本。退出游戏后运行 mod\deploy.ps1 -Rollback 可回到 4.5，回退后请配套使用旧版服务。
 2. 在工具包目录运行 setup.cmd，生成 config 下的绝对路径配置并自检。移动目录后重做此步，并同步更新客户端中的路径。游戏未载入时 ready=false 属正常现象，工具数量和握手仍可测试。若窗口关闭过快，在终端运行 .\setup.cmd 查看输出。
 3. 选一个模式，将对应配置中的 rockcity 项合入客户端现有的本地 MCP 配置，不要覆盖其他服务。重新加载 MCP。客户端自动启动服务，无需手动启动后台程序。
 
-| 客户端接受的格式 | 只读 34 项 | 专注 18 项 | 游玩 58 项 |
+| 客户端接受的格式 | 只读 37 项 | 专注 22 项 | 游玩 63 项 |
 |---|---|---|---|
 | mcpServers JSON，例如 Claude Desktop、Cursor 类配置 | config/observe.json | config/focus.json | config/play.json |
 | mcp_servers TOML，例如 Codex | config/observe.toml | config/focus.toml | config/play.toml |
@@ -59,7 +65,7 @@ Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 �
 
 载入任意城市，先调用 city_start。只读和游玩模式都可使用下列接口。地图不改变模拟速度或镜头。暂停时可获得相同帧的图层，运行中会显示起止帧。多个读取之间仍可能发生手动建设，请避免并发操作。
 
-- city_map 返回 1440 × 1120 PNG。layer 可选 land 建筑、traffic 道路密度、transit 站点、services 服务设施、terrain 地形高程、utilities 管网、vacancy 未划区区块、access 住宅至原版小学直线距离。默认取建成区附近，外围设施可能在画框之外。可同时指定 center 和 span 放大。需系统支持中文字体。
+- city_map 返回 1440 × 1120 PNG。layer 可选 land 建筑、traffic 道路密度、transit 站点、services 服务设施、terrain 地形高程、utilities 管网、vacancy 未划区区块、access 住宅至原版小学直线距离、streets 道路分级、region 跨区服务。默认取建成区附近，外围设施可能在画框之外。可同时指定 center 和 span 放大。需系统支持中文字体。
 - city_nearby 返回指定点周围的道路编号、建筑、未划区格数、站点距离和报警。survey 依次为坐标、高度、是否拥有、供水、排污、供电和管网水污染。需以施工预览确定能否建设。
 - 在工具包目录运行下列命令可离线导出。输出目录必须是新目录。用浏览器打开 index.html 即可切换图层，放大并点击查坐标。文件内嵌城市数据，请按需分享。data.json 含简化建筑、路段折线、站点和异常，不含会话标识。重新运行会生成新的快照。
 
@@ -78,12 +84,12 @@ Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 �
 3. 暂停后用 city_road_preview(session,segment,target) 试算一段，target 为道路资产编号或字符串 remove。检查 from、to、nodes、cost_cents 和 refund_cents。新报价会作废旧道路票据。
 4. 用 city_road_apply(session,ticket,segment,action,max_cents) 提交一次，action 明确填 upgrade 或 remove，金额以分计。票据有效期 120 秒。每段独立提交，改造后以 result_segment 为准。失败或超时必须复查两端节点、现金和新旧路段，不能直接重试。
 5. 只处理符合条件的原版地面双向街道。拒绝原始高速、单行道、带站点或受保护路段。变宽和拆除要求空置、近直、没有关联建筑出入口。拆除还要求有端点为尽头或有可检测的双向替代路径。检查不保证所有车辆都能通行，不能自动迁移公交站或建筑。桥梁、隧道、高速互通和批量拆迁不在本版范围。
-6. 升级会重置路段密度。至少等车辆重新形成流量，再对照等长模拟区间。只读模式提供目录、路网查询及改造建议。退出游戏后用 mod\deploy.ps1 -Rollback 恢复 4.4，配合旧版 1.3.0-beta.1 使用。
+6. 升级会重置路段密度。至少等车辆重新形成流量，再对照等长模拟区间。只读模式提供目录、路网查询及改造建议。退出游戏后用 mod\deploy.ps1 -Rollback 恢复 4.5，配合旧版 1.3.0-beta.4 使用。
 
 
-## 1.3 规划助手
+## 规划助手
 
-开发版保留 Bridge 4.5。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
+开发版保留 Bridge 4.6。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
 
 | 需求 | 工具 | 结果如何使用 |
 |---|---|---|---|

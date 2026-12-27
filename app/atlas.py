@@ -15,15 +15,18 @@ def view(data,center=None,span=0):
     x,z=zip(*points)
     return round((min(x)+max(x))/2),round((min(z)+max(z))/2),max(600,math.ceil((max(max(x)-min(x),max(z)-min(z))+760)/100)*100)
 
-def capture(session,center=None,span=0,grid=0,detail=True):
+def capture(session,center=None,span=0,grid=0,detail=True,regional=False):
     def get(*a):return request(*a,expected=session)
     a=get('summary')
     s=a['state']
-    if (s['version'],s['revision']) not in ((4,3),(4,4),(4,5)):raise ValueError('Requires Bridge 4.4')
+    if (s['version'],s['revision']) not in ((4,3),(4,4),(4,5),(4,6)):raise ValueError('Requires Bridge 4.4')
     d=dict(state=s,roads=a['traffic']['segments'],buildings=get('footprints')['buildings'],
            links=a['alerts']['links'],alerts=[v for v in a['alerts']['sites_and_alerts'] if v[4:]!=['None','None']],
            lines=a['transit']['lines'],blocks=get('blocks')['blocks'],samples=[],details={})
     cx,cz,w=d['view']=view(d,center,span)
+    if regional:
+        d['tiles']=get('tiles')['tiles']
+        d['waste']=get('waste')['sites']
     if detail:
         ids=[r[0] for r in d['roads'] if math.dist(r[3],(cx,cz))<w*.72+r[6] or not center]
         for i in range(0,len(ids),64):
@@ -72,7 +75,7 @@ def nearby(d,p,radius):
       nearest_stop_m=round(min(math.dist(p,q) for q in stops),1) if stops else None,
       unzoned_cells=sum(len(v[4])//2 for v in blocks),block_ids=[v[0] for v in sorted(blocks,key=lambda x:math.dist(p,x[2]))[:8]])
 
-LAYERS={'land':'城市肌理','traffic':'道路密度','transit':'公交站点','services':'公共服务','terrain':'地形高程','utilities':'水电管网','vacancy':'未划区地块','access':'小学直线距离','streets':'道路分级'}
+LAYERS={'land':'城市肌理','traffic':'道路密度','transit':'公交站点','services':'公共服务','terrain':'地形高程','utilities':'水电管网','vacancy':'未划区地块','access':'小学直线距离','streets':'道路分级','region':'跨区服务'}
 LAND={'Residential':('#429c86','住宅'),'Commercial':('#4286c4','商业'),'Industrial':('#e6a044','工业'),'Office':('#9078b9','办公'),'Beautification':('#8fb54f','公园')}
 CIVIC={'PublicTransport':('#27777a','公共交通'),'Education':('#6673ce','教育'),'HealthCare':('#cc4f66','医疗与殡葬'),'FireDepartment':('#e68132','消防'),'PoliceDepartment':('#267fad','警务'),'Garbage':('#8a604a','垃圾处理'),'Beautification':('#78a344','公园')}
 FLOW=[('#75b9ab','0 – 19'),('#bed16f','20 – 39'),('#f4c24f','40 – 59'),('#f08345','60 – 79'),('#d43b50','80 – 100')]
@@ -123,6 +126,10 @@ def render(d,layer):
         g=ImageDraw.Draw(m)
         legend=[(c,f'{low+i*(high-low)/7:.0f} – {low+(i+1)*(high-low)/7:.0f} m') for i,c in enumerate(lut)]
         notes=[f'{n} × {n} 个地面采样点',f'间距 {w/n:.1f} m，双线性插值','低地颜色不代表实际水面']
+    if layer=='region':
+        for tile,owned,_,_,(x,z) in d['tiles']:
+            if owned:
+                g.rectangle([xy((x-960,z+960)),xy((x+960,z-960))],fill=['#e5f0ed','#f6ebdb','#e6edf8'][min(2,owned-1)],outline='#668483',width=2)
     step=next(v for v in (20,50,100,200,500,1000,2000,5000) if w/v<=8)
     grid=ImageDraw.Draw(m,'RGBA')
     for u in range(math.ceil((cx-w/2)/step)*step,math.ceil(cx+w/2),step):
@@ -187,6 +194,26 @@ def render(d,layer):
                 dot(p,10,c)
                 g.text(xy(p),str(j+1),fill='white',font=font(11,True),anchor='mm')
         notes=['数字表示线路内站序','浅蓝色为站点直线 250 m','未计算实际步行路线']
+    elif layer=='region':
+        legend=[('#008479','跨区道路'),('#2854a1','公交站点'),('#3d9765','学校与公园'),('#ce8126','填埋场'),('#7a4989','焚烧厂'),('#d43b50','垃圾积压')]
+        for line in d['lines']:
+            if line['type']=='Bus':
+                for p in line['stops']:dot(p,5,legend[1][0])
+        for b in buildings:
+            if any(name in b[1] for name in ('School','University',' Park')):dot(b[2],7,legend[2][0])
+        for site in d['waste']:dot(site['xz'],9,legend[4 if site['processing'] else 3][0],'white',2)
+        for a in d['alerts']:
+            if any('Garbage' in v for v in a[4:]):dot(a[2],10,None,'#d43b50',3)
+        def district(p):
+            return next((i for i,owner,_,_,c in d['tiles'] if owner and all(-960<=a-b<960 for a,b in zip(p,c))),None)
+        for r,line in roads:
+            a,b=map(district,r[3:5])
+            if a is not None and b is not None and a!=b:
+                g.line(line,legend[0][0],6)
+                x,y=line[len(line)//2]
+                if abs(line[0][1]-line[-1][1])<12: y-=12
+                g.text((x,y),str(r[5]),font=font(14,True),fill=INK,anchor='mm',stroke_width=2,stroke_fill='white')
+        notes=['色块边线标出地块边界','数字为跨界路段瞬时密度','站点按实际位置标记']
     elif layer=='services':
         for t,(c,label) in CIVIC.items():
             hits=[b for b in buildings if b[6]==t]
@@ -251,7 +278,7 @@ def render(d,layer):
     text(944,f'X →    Z ↑      网格 {step} m',16)
     text(980,f'中心  ({cx:g}, {cz:g})',16)
     text(1015,f"帧  {s['frame']}"+(f" – {d['end']}" if d['end']!=s['frame'] else ''),15)
-    text(1063,'ROCK CITY MCP    /    1.3',14,'#317e74',True)
+    text(1063,'ROCK CITY MCP    /    1.4',14,'#317e74',True)
     buf=io.BytesIO();out.save(buf,'PNG')
     return buf.getvalue()
 

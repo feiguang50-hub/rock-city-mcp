@@ -6,6 +6,7 @@ import time
 import background
 import planning
 import review
+import metro
 from mcp.server.fastmcp import FastMCP
 from city import request
 from pydantic import BaseModel, ConfigDict, FiniteFloat
@@ -18,18 +19,20 @@ import city
 ROOT = Path(__file__).resolve().parent.parent
 READ_ONLY = "--play" not in sys.argv
 READS = set(
-    """city_review city_road_types city_map city_nearby city_start city_state city_overview city_roads city_blocks city_buildings
+    """city_expansion city_dispatch city_repairs city_review city_road_types city_map city_nearby city_start city_state city_overview city_roads city_blocks city_buildings
 city_survey city_utilities city_services city_sites city_road_info city_save_status
 city_budgets city_tiles city_lines city_bus_stops city_district_plan city_waste city_shore""".split()
 )
 GUIDE = (ROOT / "PLAYBOOK.md").read_text(encoding="utf-8-sig")
 FOCUS = "--focus" in sys.argv and not READ_ONLY
 MODE = "observe" if READ_ONLY else "focus" if FOCUS else "play"
-FOCUS_TOOLS = set("""city_start city_state city_horizon city_review city_watch city_map city_nearby city_pause
+FOCUS_TOOLS = set(
+    """city_start city_state city_dispatch city_repairs city_repair city_expansion city_horizon city_review city_watch city_map city_nearby city_pause
 city_road_info city_road_types city_road_batch_preview city_road_batch_apply city_save_as city_save_status
-city_service_preview city_build_apply city_bus_status city_coverage""".split())
+city_service_preview city_build_apply city_bus_status city_coverage""".split()
+)
 if FOCUS:
-    GUIDE = """Call city_start, verify city and pause. Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts.
+    GUIDE = """Call city_start, verify city and pause. Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts. Evaluate crossings via city_expansion(compare=false). Inspect city_repairs and checkpoint before city_repair. Switch to play for city_waste_cycle.
 Density >=70 in at least two thirds of observations indicates sustained load, not delay. Park gains count homes within 250 m, not walking paths.
 Checkpoint via city_save_as. Preview one group via city_road_batch_preview(segments,target), inspect price, commit once with city_road_batch_apply(ticket,max_cents=total_cents). Check stop, uncertain and new IDs.
 For parks use city_service_preview(asset,block,offset) then city_build_apply. Inspect the site on city_map. After upgrades let traffic settle before repeating an equal window. Never replay ambiguous writes. Use city_save_status for saves and city_review for brief updates. Switch to play for other construction."""
@@ -85,8 +88,8 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.3.0-beta.4",
-        bridge="4.5",
+        package="1.4.0-beta.1",
+        bridge="4.6",
         mode=MODE,
         standard_mod_path_exists=installed.is_file(),
         guide="rockcity://guide",
@@ -99,14 +102,14 @@ def city_start() -> dict:
             result,
             ready=False,
             reason=str(exc),
-            next="Install mod if missing. Enable Rock City Bridge 4.5 in Content Manager, load a city, wait until responsive and call city_start again.",
+            next="Install mod if missing. Enable Rock City Bridge 4.6 in Content Manager, load a city, wait until responsive and call city_start again.",
         )
-    if (state.get("version"), state.get("revision")) != (4, 5):
+    if (state.get("version"), state.get("revision")) != (4, 6):
         return dict(
             result,
             ready=False,
             state=state,
-            next="Bridge version mismatch. Use matching 4.5 DLL before editing.",
+            next="Bridge version mismatch. Use matching 4.6 DLL before editing.",
         )
     return dict(
         result,
@@ -380,6 +383,40 @@ def city_budget_set(
 
 
 @expose
+def city_expansion(session: str, compare: bool = True) -> dict:
+    """Paused. Compare owned districts, building counts, crossing densities and 250m coverage. Set compare=false to skip candidate land. Rank adjacent tiles on a 7x7 terrain grid and up to three candidate border connections. 240m spacing, <=10% sampled slope. Verify short road previews after purchase. Refresh prices after each tile."""
+    with control:
+        return metro.expansion(assistants.reader(session), compare)
+
+
+@expose
+def city_dispatch(session: str) -> dict:
+    """Read garbage buffers and affected buildings. Pass action to city_emptying in play, watch 20-40s then reassess. Transfers can change destination. No vehicle routing override."""
+    with control:
+        read = assistants.reader(session)
+        rows = read("utilities")["sites_and_alerts"]
+        return metro.dispatch(read("waste"), sum(any("Garbage" in p for p in row[4:]) for row in rows))
+
+
+@expose
+def city_repairs(session: str) -> dict:
+    """Paused inspection of collapsed structures. Only unblocked poles and single player facilities have native in-place quotes. Check grid links separately."""
+    with control:
+        read = assistants.reader(session)
+        st = read("state")
+        if not st["paused"] or st["forced"]:
+            raise ValueError("Pause first")
+        return dict(frame=st["frame"], items=read("repairs")["items"])
+
+
+@expose
+def city_repair(session: str, building: int, build: int, cost_cents: int, frame: int) -> dict:
+    """Rebuild one inspected structure at its exact position. Use city_repairs fields. Checkpoint first. Verify restoration, cost and service after simulation. Does not reconnect missing wires."""
+    with control:
+        return request("repair", building, build, cost_cents, frame, expected=session)
+
+
+@expose
 def city_tiles() -> dict:
     """Rows: tile ID, ownership order, purchasable, price in cents, center XZ."""
     return request("tiles")
@@ -517,6 +554,32 @@ def city_watch(
 
 
 @expose
+def city_waste_cycle(
+    session: str, seconds: int = 20, goal: int = 0, min_flow: int = 83, max_load: int = 95
+) -> dict:
+    """Play only. Paused. Apply one dispatch recommendation then advance 5-30s at speed 3. Stop a transfer if collection needs it. Inspect action and stop before repeating. A transfer may remain active."""
+    if not 5 <= seconds <= 30 or goal < 0 or not 0 <= min_flow <= 100 or not 1 <= max_load <= 100:
+        raise ValueError("Invalid time or guards")
+    with control:
+        st = assistants.reader(session)("state")
+        if not st["paused"] or st["forced"] or (goal and st["population"] >= goal):
+            raise ValueError("Need a paused city below goal")
+        before = city_dispatch(session)
+        edit = before["action"]
+        if edit:
+            city_emptying(session, **edit)
+        result = city_watch(session, seconds, 3, goal, min_flow, max_load, wait=True, report="pulse")
+        if not result.get("stop_verified"):
+            return dict(before=before, watch=result)
+        after = city_dispatch(session)
+        stop = after["action"]
+        restored = None
+        if stop and not stop["enabled"] and not result.get("report", {}).get("forced", True):
+            restored = city_emptying(session, **stop)
+        return dict(before=before, watch=result, after=after, restored=restored)
+
+
+@expose
 def city_waste() -> dict:
     """Inspect landfill and processing buffers, vehicle counts and alerts. Processing zero means landfill."""
     return request("waste")
@@ -572,14 +635,25 @@ import atlas
 def city_map(
     session: str,
     layer: Literal[
-        "land", "traffic", "transit", "services", "terrain", "utilities", "vacancy", "access", "streets"
+        "land",
+        "traffic",
+        "transit",
+        "services",
+        "terrain",
+        "utilities",
+        "vacancy",
+        "access",
+        "streets",
+        "region",
     ] = "land",
     center: Point | None = None,
     span: int = 0,
 ) -> MapImage:
-    """Return a PNG of the built-up area or center=[x,z] with span (120-17280 m). X right, Z up. Density is not delay. Terrain is ground height, access is vanilla school proximity. Pause separately for coherent frames."""
+    """Return a PNG of the built-up area or center=[x,z] with span (120-17280 m). X right, Z up. Density is not delay. Region marks cross-tile densities and waste sites. Terrain is ground height, access is vanilla school proximity. Pause separately for coherent frames."""
     with control:
-        d = atlas.capture(session, center, span, 32 if layer == "terrain" else 0)
+        d = atlas.capture(
+            session, center, span, 32 if layer == "terrain" else 0, regional=layer == "region"
+        )
         return MapImage(data=atlas.render(d, layer), format="png")
 
 

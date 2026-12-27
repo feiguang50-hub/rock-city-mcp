@@ -30,4 +30,10 @@ Readiness for other clients requires a real independent trial. Mock tests do not
 
 ## Packaging
 
-From a clean local Git checkout with a reviewed runtime, Bridge 4.5 DLL and 4.4 rollback DLL staged locally, run Python on package_local.py. It exports tracked files from HEAD and separately builds a Windows portable archive. Inspect the checksums and extract to a new directory for testing. No upload step is included.
+From a clean local Git checkout with a reviewed runtime, Bridge 4.6 DLL and 4.5 rollback DLL staged locally, run Python on package_local.py. It exports tracked files from HEAD and separately builds a Windows portable archive. Inspect the checksums and extract to a new directory for testing. No upload step is included.
+
+## Bridge 4.6 checks on a disposable save
+
+1. Capture city_expansion twice with compare=false and true. Confirm matching owned boundary counts at the paused frame. Check the region map against known links. Requery all prices after a purchase.
+2. Checkpoint before city_repair. Use the inspected ID, build index, cost and frame. Check a stale quote is refused, a successful repair leaves the inspection list and service links remain intact. Do not induce damage just to run this test.
+3. Record individual storage and truck counts around city_waste_cycle. Compare aggregate stock, active unloading flags and garbage warnings. A lower count at one site may be a transfer to another site. Check the simulation stopped and explicitly end unwanted transfers before saving.

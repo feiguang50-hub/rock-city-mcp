@@ -27,4 +27,4 @@ if __name__=='__main__':
     parser.add_argument('--span',type=int,default=0)
     args=parser.parse_args()
     if args.output.exists():parser.error("Choose a new output directory")
-    export(capture(request("state")['session'],args.center,args.span,args.grid),args.output)
+    export(capture(request("state")['session'],args.center,args.span,args.grid,regional=True),args.output)
