@@ -25,8 +25,18 @@ async def check(mode, local=None):
         info = await client.initialize()
         assert "city_start" in info.instructions
         tools = {t.name: t for t in (await client.list_tools()).tools}
-        assert len(tools) == (32 if mode == "observe" else 56)
-        assert {"city_health", "city_bus_plan", "city_shortcuts", "city_corridors"} <= tools.keys()
+        assert len(tools) == {"observe": 33, "play": 57, "focus": 17}[mode]
+        size = len(
+            json.dumps(
+                [t.model_dump(mode="json", exclude_none=True) for t in tools.values()],
+                separators=(",", ":"),
+                ensure_ascii=False,
+            ).encode()
+        )
+        print(mode, "tool definitions UTF8 bytes", size)
+        assert "city_review" in tools
+        if mode != "focus":
+            assert {"city_health", "city_bus_plan", "city_shortcuts", "city_corridors"} <= tools.keys()
         assert "city_state" in tools and "city_start" in tools
         if mode == "observe":
             assert all(t.annotations.readOnlyHint for t in tools.values())
@@ -37,6 +47,9 @@ async def check(mode, local=None):
             assert refused.isError and "unknown tool" in str(refused.content).lower(), str(
                 refused.content
             )
+        elif mode == "focus":
+            assert {"city_watch", "city_road_batch_apply", "city_service_preview"} <= tools.keys()
+            assert not {"city_road_apply", "city_tile_buy", "city_build_preview"} & tools.keys()
         else:
             assert {
                 "city_road_batch_apply",
@@ -57,7 +70,7 @@ async def check(mode, local=None):
 
 
 async def main():
-    for mode in ("observe", "play"):
+    for mode in ("observe", "play", "focus"):
         await asyncio.wait_for(check(mode), 60)
 
 

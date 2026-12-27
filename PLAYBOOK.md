@@ -2,6 +2,12 @@
 Cities: Skylines 1, Windows, Rock City Bridge 4.5. No previous chat or known city is required.
 Use the user's language. Work on the user's requested city and objective only. Do not start or stop the game yourself unless asked. Keep the user's mouse and keyboard free.
 
+## Efficient existing-city review
+
+Call city_start once and confirm session. For a quick pulse call city_review. For planning pause and use city_review(detail="plan") to check park gaps, active transit proximity and low-traffic tree links. For traffic take city_watch(wait=true,report="plan",seconds=24,milestones=true) instead of polling. Confirm stop_verified and absence of report_error. If reporting fails inspect state, never repeat the simulation blindly. The default full report remains available. Focus mode limits the catalog to common planning tasks and still permits writes.
+
+Compare equal windows after settling. Use both mean_flow and dense_m. Fewer than three distinct frames is insufficient. A density >=70 for two thirds of the window flags sustained load. Do not upgrade a street merely because one frame is busy. Review traffic.upgrades and green.options separately against the map. Each group uses its own parent target. Preserve trees, stops and connections. Each park option counts incremental homes near one proposed site. Recalculate after committing it.
+
 ## First minute
 1. Call city_start({}). If ready=false report reason and next. If mode=observe, inspect only. Use city_health first, then city_overview({"session":"CURRENT"}) and verify the city before editing. Replace CURRENT with the actual session. Never copy example IDs. Only one AI should play at a time.
 2. Record population, traffic_flow (higher is better), cash_cents, delta_cents, demand_rcw (residential, commercial, workplaces), warnings and power_raw/water_raw/sewage_raw [used,capacity]. Investigate warnings first. Use city_waste, city_shore, city_lines and city_services. Page the larger road, building, utility and block lists with offset and limit. Coordinates are [x,z] in metres, money is integer cents.

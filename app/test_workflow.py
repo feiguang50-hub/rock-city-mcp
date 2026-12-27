@@ -75,7 +75,9 @@ class Fixture:
         if cmd == "roadtypes":
             return dict(types=[[91, "Basic Road Decoration Trees", 16, 1, 1, True]])
         if cmd == "roadinfo":
-            return dict(roads=[[int(i), "Basic Road"] for i in args])
+            return dict(
+                roads=[[int(i), "Basic Road", "Created", [1, 0], [-1, 0], [50, 0], 80] for i in args]
+            )
         if cmd == "lines":
             return dict(lines=self.lines)
         if cmd == "busstops":
@@ -137,6 +139,9 @@ async def test(paths):
                     assert not response.isError, response
                     return json.loads(response.content[0].text)
 
+                assert (await call("review"))["flow"] == 93
+                status = await call("review", detail="plan")
+                assert status["traffic"]["samples"] == 1 and status["homes"] == 1
                 assert (await call("health"))["loads"]["water_raw"]["percent"] is None
                 assert (await call("coverage"))["covered"] == 0
                 plan = await call("bus_plan", points=points, radius=40)

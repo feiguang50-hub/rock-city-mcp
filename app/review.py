@@ -1,0 +1,300 @@
+"""In-process decision summaries. No durable state, construction or ticket creation."""
+
+from collections import Counter, defaultdict
+from math import dist
+from statistics import mean
+from planning import bus_points, chunks, survey
+
+TREES = "Basic Road Decoration Trees"
+FOUR = "Small 4 Lane Road"
+BASIC = "Basic Road"
+BAD = {
+    "Untouchable",
+    "Original",
+    "Collapsed",
+    "CustomName",
+    "Flooded",
+    "StopLeft",
+    "StopRight",
+    "StopAll",
+}
+
+
+def midpoint(row):
+    return tuple((a + b) / 2 for a, b in zip(row[3], row[4]))
+
+
+def point_gap(p, a, b):
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = max(0, min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / max(1, dx * dx + dz * dz)))
+    return dist(p, (a[0] + t * dx, a[1] + t * dz))
+
+
+def sample(state, rows):
+    # Include node IDs and geometry so a recycled segment ID cannot inherit a history.
+    return (
+        state["frame"],
+        state["traffic_flow"],
+        {(i, u, v, tuple(p), tuple(q)): d for i, u, v, p, q, d, _ in rows},
+    )
+
+
+def groups(edges, straight):
+    by_node = defaultdict(list)
+    for r in edges:
+        for n in r[1:3]:
+            by_node[n].append(r)
+    remaining = {r[0]: r for r in edges}
+    while remaining:
+        seed = remaining.pop(next(iter(remaining)))
+        chain = [seed]
+        for side in (1, 2):
+            current = seed
+            node = current[side]
+            while len(chain) < 16:
+                a, b = (current[3], current[4]) if current[2] == node else (current[4], current[3])
+                choices = []
+                for r in by_node[node]:
+                    if r[0] not in remaining:
+                        continue
+                    c = r[4] if r[1] == node else r[3]
+                    cosine = sum((y - x) * (z - y) for x, y, z in zip(a, b, c)) / max(
+                        1, dist(a, b) * dist(b, c)
+                    )
+                    if cosine >= straight:
+                        choices.append((cosine, r[0]))
+                if not choices:
+                    break
+                current = remaining.pop(max(choices)[1])
+                node = current[2] if current[1] == node else current[1]
+                chain.insert(0 if side == 1 else len(chain), current)
+        yield chain
+
+
+def traffic(rows, details, stops, history, target):
+    frames = {f: (flow, data) for f, flow, data in history}
+    n = len(frames)
+    if not n:
+        raise ValueError("Need at least one reading")
+    node_load = defaultdict(list)
+    positions = {}
+    hot = {}
+    editable = []
+    protected = []
+    dense_m = 0
+    peak = {}
+    for r in rows:
+        i, u, v, p, q, d, length = r
+        key = i, u, v, tuple(p), tuple(q)
+        series = [a[key] for _, a in frames.values() if key in a]
+        peak[i] = max(series, default=d)
+        if len(series) != n or sum(x >= 70 for x in series) * 3 < 2 * n:
+            continue
+        hot[i] = mean(series)
+        dense_m += length
+        for node, point in ((u, p), (v, q)):
+            positions[node] = point
+            node_load[node].append(i)
+        if eligible(r, details, stops):
+            editable.append(r)
+        else:
+            protected.append(i)
+    nodes = sorted(
+        node_load, key=lambda k: (len(node_load[k]), sum(hot[i] for i in node_load[k])), reverse=True
+    )
+    runs = []
+    if n >= 3 and target is not None:
+        for chain in groups(sorted(editable, key=lambda r: -hot[r[0]]), 0.72):
+            if len(chain) < 2:
+                continue
+            metres = sum(r[6] for r in chain)
+            density = sum(r[6] * hot[r[0]] for r in chain) / max(1, metres)
+            if density < 70:
+                continue
+            branches = max(len(node_load[node]) for r in chain for node in r[1:3])
+            score = metres * (density - 65) * (1 + 0.15 * max(0, branches - 2))
+            runs.append(
+                (
+                    score,
+                    dict(
+                        segments=[r[0] for r in chain],
+                        metres=round(metres),
+                        mean_density=round(density, 1),
+                    ),
+                )
+            )
+    flows = [v[0] for v in frames.values()]
+    result = dict(
+        samples=n,
+        frame_span=max(frames) - min(frames),
+        mean_flow=round(mean(flows), 1),
+        minimum_flow=min(flows),
+        dense_m=round(dense_m),
+        dense_segments=len(hot),
+        excluded=len(protected),
+        junctions=[
+            dict(point=positions[k], legs=len(node_load[k])) for k in nodes[:3] if len(node_load[k]) >= 2
+        ],
+        target=target,
+        upgrades=[x for _, x in sorted(runs, key=lambda v: -v[0])[:3]],
+    )
+    if n < 3:
+        result["note"] = (
+            "Snapshot only. Use city_watch(wait=true,report='plan',seconds=18) to detect persistence."
+        )
+    return result, peak
+
+
+def eligible(r, details, stops):
+    info = details.get(r[0])
+    if not info or info[1] != BASIC or BAD.intersection(info[2].split(", ")):
+        return False
+    return dist(r[3], r[4]) >= 16 and all(point_gap(p, r[3], r[4]) > 16 for p in stops)
+
+
+def park_plan(read, svc, rows, parks, unserved, peak):
+    asset = next((r for r in svc["catalog"] if r[1] == "Regular Park" and r[7]), None)
+    if not asset or not unserved:
+        return []
+    # Use a coarse count of unserved homes to avoid expensive per-road surveys on whole maps.
+    bins = Counter((round(x / 100), round(z / 100)) for x, z in unserved)
+    demand = sorted(bins, key=bins.get, reverse=True)[:120]
+
+    def priority(r):
+        p = midpoint(r)
+        return sum(bins[x, z] for x, z in demand if dist(p, (100 * x, 100 * z)) <= 260)
+
+    roads = [r for r in rows if peak[r[0]] < 70]
+    ids = [r[0] for r in sorted(roads, key=priority, reverse=True)[:144] if priority(r)]
+    sites = [v for g in chunks(ids, 48) for v in read("sites", asset[0], *g)["sites"]]
+    ranked = []
+    for row in sites:
+        p = row[3]
+        if any(dist(p, q) < 180 for q in parks):
+            continue
+        gain = sum(dist(p, q) <= 250 for q in unserved)
+        if gain:
+            ranked.append((gain, row))
+    unique = []
+    for gain, r in sorted(ranked, key=lambda pair: -pair[0]):
+        if all(dist(r[3], v[3]) >= 24 for v in unique):
+            unique.append(r)
+        if len(unique) >= 64:
+            break
+    options = []
+    for b, o, k, p, _ in survey(read, unique, 3):
+        if any(dist(p, s["point"]) < 150 for s in options):
+            continue
+        options.append(
+            dict(
+                asset=asset[0],
+                block=b,
+                offset=o,
+                point=p,
+                cost_cents=asset[5],
+                extra_homes=sum(dist(p, q) <= 250 for q in unserved),
+            )
+        )
+        if len(options) >= 2:
+            break
+    return options
+
+
+def landscape(rows, details, stops, peak, homes, anchors, target):
+    existing = [r for r in rows if details.get(r[0], [None, None])[1] == TREES]
+    ends = {n for r in existing for n in r[1:3]}
+    quiet = [r for r in rows if peak[r[0]] < 65 and eligible(r, details, stops)]
+    ranked = []
+    if target is not None:
+        for chain in groups(quiet, 0.9):
+            if len(chain) < 2:
+                continue
+            mids = [midpoint(r) for r in chain]
+            landmarks = [name for name, p in anchors if any(dist(p, q) <= 145 for q in mids)]
+            near = sum(any(dist(p, q) <= 110 for q in mids) for p in homes)
+            joins = len(ends.intersection(n for r in chain for n in r[1:3]))
+            length = round(sum(r[6] for r in chain))
+            score = near + 20 * min(2, joins) + 14 * len(landmarks)
+            if not score:
+                continue
+            ranked.append(
+                (
+                    score,
+                    dict(
+                        segments=[r[0] for r in chain],
+                        metres=length,
+                        homes_near=near,
+                        links=joins,
+                        landmarks=landmarks[:4],
+                    ),
+                )
+            )
+    return dict(
+        tree_m=round(sum(r[6] for r in existing)),
+        target=target,
+        options=[v for _, v in sorted(ranked, key=lambda x: -x[0])[:2]],
+    )
+
+
+def pulse(read, snap=None):
+    snap = snap or read("summary")
+    state = snap["state"]
+    loads = {}
+    for name in ("power", "water", "sewage"):
+        used, capacity = state[name + "_raw"]
+        loads[name] = round(100 * used / capacity, 1) if capacity else None
+    problems = Counter(
+        problem for r in snap["alerts"]["sites_and_alerts"] for problem in r[4:] if problem != "None"
+    )
+    return dict(
+        frame=state["frame"],
+        paused=state["paused"],
+        forced=state["forced"],
+        status=state["run_status"],
+        population=state["population"],
+        flow=state["traffic_flow"],
+        cash_cents=state["cash_cents"],
+        weekly_cents=state["delta_cents"],
+        demand=state["demand_rcw"],
+        load_pct=loads,
+        alerts=dict(problems.most_common(8)),
+    )
+
+
+def plan(read, history=()):
+    snap = read("summary")
+    s = snap["state"]
+    if not s["paused"]:
+        raise ValueError(
+            "Pause first for a consistent review, or use city_watch with wait and report=plan"
+        )
+    rows = snap["traffic"]["segments"]
+    homes = [r[2] for r in read("footprints")["buildings"] if r[6] == "Residential"]
+    svc = read("services")
+    stops = bus_points(snap["transit"]["lines"])
+    types = {r[1]: r[0] for r in read("roadtypes")["types"] if r[5] and r[2] == 16}
+    details = {
+        v[0]: v for group in chunks(rows, 64) for v in read("roadinfo", *(r[0] for r in group))["roads"]
+    }
+    flow, peak = traffic(rows, details, stops, [*history, sample(s, rows)], types.get(FOUR))
+    anchors = [
+        (r[1], r[2])
+        for r in svc["facilities"]
+        if ("School" in r[1] or "Park" in r[1]) and "Active" in r[4].split(", ")
+    ]
+    parks = [p for name, p in anchors if "Park" in name]
+    unserved = [p for p in homes if all(dist(p, q) > 250 for q in parks)]
+    trees = landscape(rows, details, stops, peak, homes, anchors, types.get(TREES))
+    options = park_plan(read, svc, rows, parks, unserved, peak)
+    end = read("state")
+    if not end["paused"] or end["frame"] != s["frame"]:
+        raise ValueError("Frame changed, review again")
+    return dict(
+        city=pulse(read, snap),
+        traffic=flow,
+        green=trees,
+        homes=len(homes),
+        bus_250m=sum(any(dist(p, q) <= 250 for q in stops) for p in homes),
+        park_250m=len(homes) - len(unserved),
+        parks=options,
+    )

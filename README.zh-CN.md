@@ -1,8 +1,16 @@
-# Rock City MCP 1.3.0-beta.2 ｜ 都市天际线一代
+# Rock City MCP 1.3.0-beta.3 ｜ 都市天际线一代
 
 Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 和固定版本的 MCP 依赖。无需另外安装 Python、联网下载依赖或提供模型密钥。游戏、DLC、存档和 AI 客户端需自备。服务通过本机标准输入输出通信，不监听网络端口。只适用于能在游戏所在 Windows 用户下启动本地 stdio 服务的客户端。
 
-## Beta 2 重点变化
+## Beta 3 使用建议
+
+- 初次查看选 observe，经营已有城市的道路和景观可选 focus。focus 有写入权限，只暴露 17 项工具。需要新建道路、铺管、调预算或开公交线路时用 play。各配置只启用一份。
+- 日常查询用 city_review。暂停时加 detail="plan" 查看绿化、站点和公园覆盖。单次快照不会建议扩容。
+- 采样用 city_watch，传入当前 session、seconds=24、wait=true、report="plan"。改造后先等车流恢复，再用相同参数复测。只需简短结果则用 report="pulse"。工具内部仍会向游戏发出多次读取。
+- 持续高密度指至少 3 个不同帧的样本中有三分之二或以上密度达到 70。推荐排除已绿化路段、受保护道路和站点附近路段。观察均值与高密度总长，防止拥堵转移。密度不能直接换算成通勤时间。
+- 林荫路候选优先连接现有树带、学校、公园与住宅。公园收益按新增直线 250 米内住宅栋数估算，各方案收益不能直接相加。无合适用地会返回空列表。报价和施工仍需分开调用。
+
+## Bridge 4.5 功能
 
 - 先用 city_bus_status 区分线路解锁、车库可建、启用和派车。即使线路未开放，也可能已经可以建设车库。提供 point 可在附近搜索场地。确认价格和道路连接后用 city_service_preview 和 city_build_apply 建设，推进少量时间再复查。
 - city_greenways 推荐邻近学校、公园的连续低密度道路，按路段中点近似排除站点。只提供建议，需逐批报价。原版同宽林荫路和紧凑四车道可以参与路边设施选址。
@@ -16,13 +24,13 @@ Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 �
 2. 在工具包目录运行 setup.cmd，生成 config 下的绝对路径配置并自检。移动目录后重做此步，并同步更新客户端中的路径。游戏未载入时 ready=false 属正常现象，工具数量和握手仍可测试。若窗口关闭过快，在终端运行 .\setup.cmd 查看输出。
 3. 选一个模式，将对应配置中的 rockcity 项合入客户端现有的本地 MCP 配置，不要覆盖其他服务。重新加载 MCP。客户端自动启动服务，无需手动启动后台程序。
 
-| 客户端接受的格式 | 只读 32 项 | 游玩 56 项 |
-|---|---|---|
-| mcpServers JSON，例如 Claude Desktop、Cursor 类配置 | config/observe.json | config/play.json |
-| mcp_servers TOML，例如 Codex | config/observe.toml | config/play.toml |
-| servers JSON，例如 VS Code | config/observe.vscode.json | config/play.vscode.json |
+| 客户端接受的格式 | 只读 33 项 | 专注 17 项 | 游玩 57 项 |
+|---|---|---|---|
+| mcpServers JSON，例如 Claude Desktop、Cursor 类配置 | config/observe.json | config/focus.json | config/play.json |
+| mcp_servers TOML，例如 Codex | config/observe.toml | config/focus.toml | config/play.toml |
+| servers JSON，例如 VS Code | config/observe.vscode.json | config/focus.vscode.json | config/play.vscode.json |
 
-这些是配置片段，未修改任何客户端的个人设置。具体客户端版本需支持相应格式和本地进程。若只提供命令和参数输入框，按 JSON 中 command 和 args 分别填写，每个参数单独一项。不要同时启用两个模式。建议首次先用 observe。游戏不支持多人同时下令。只读限制适用于该 MCP 进程，不限制另有本地终端权限的程序。
+这些是配置片段，未修改任何客户端的个人设置。具体客户端版本需支持相应格式和本地进程。若只提供命令和参数输入框，按 JSON 中 command 和 args 分别填写，每个参数单独一项。不要同时启用多个模式。建议首次先用 observe。游戏不支持多人同时下令。只读限制适用于该 MCP 进程，不限制另有本地终端权限的程序。
 
 ## 直接发给 AI
 
@@ -72,7 +80,7 @@ Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 �
 开发版保留 Bridge 4.5。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
 
 | 需求 | 工具 | 结果如何使用 |
-|---|---|---|
+|---|---|---|---|
 | 经营体检 | city_health | 查看水、电、污水、学位余量、报警、公交和财政，配合 city_watch 对比 |
 | 公交、学校、公园覆盖 | city_coverage | 查看住宅到最近目标的直线距离及最远缺口。box 按最小 X、最小 Z、最大 X、最大 Z 排列 |
 | 公交线路 | city_bus_plan | 提供顺序途经点，对比同一批住宅的预计覆盖，把 stops 交给 city_bus_preview |

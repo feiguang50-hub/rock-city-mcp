@@ -8,16 +8,18 @@ base = Path(__file__).resolve().parent.parent
 
 def config(mode):
     args = ["-B", "-X", "utf8", str(base / "app" / "server.py")]
-    if mode not in ("observe", "play"):
-        raise ValueError("Choose observe or play")
+    if mode not in ("observe", "play", "focus"):
+        raise ValueError("Choose observe, play or focus")
     args.append("--read-only" if mode == "observe" else "--play")
+    if mode == "focus":
+        args.append("--focus")
     return dict(command=str(Path(sys.executable).resolve()), args=args)
 
 
 def generate():
     folder = base / "config"
     folder.mkdir(exist_ok=True)
-    for mode in ("play", "observe"):
+    for mode in ("play", "observe", "focus"):
         item = config(mode)
         for key, ext in (("mcpServers", "json"), ("servers", "vscode.json")):
             data = {key: {"rockcity": item if key == "mcpServers" else dict(type="stdio", **item)}}

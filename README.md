@@ -1,10 +1,16 @@
-# Rock City MCP · 1.3.0-beta.2
+# Rock City MCP · 1.3.0-beta.3
 
 [中文安装与操作](README.zh-CN.md) · [Agent handbook](PLAYBOOK.md) · [Local testing](TESTING.md)
 
 Manage Cities: Skylines **1** on Windows x64 from an AI client that can start a local stdio MCP process. Rock City Bridge 4.5 runs inside the game. The Python server exchanges requests with it through local files. No server port or model key is required. The AI client may send tool results to its own provider. Use one operator at a time.
 
-## Changes in beta 2
+## Changes in beta 3
+
+For existing cities, pick the optional **focus** configuration to expose only 17 tools for observation, simulation, upgrading streets, civic placement and saving. This mode can edit the city. Keep play for full construction and observe for read-only work.
+
+Use city_review for a short pulse. Run city_watch with wait=true, report="plan" and seconds=24 to sample traffic and return a single report. Compare equal windows after allowing post-construction traffic to settle. The model sees a summary, while the server still queries the game. Do not treat payload reductions as measured token savings.
+
+## Bridge 4.5
 
 Pair with Bridge 4.5. Use city_bus_status before assuming a bus milestone is locked. A depot can be buildable before the line tool unlocks. city_greenways searches for connected streets by schools and parks. city_watch can return a fresh health check with wait=true for intervals of 30 seconds or less. See the handbook for startup limits and geometric checks. Maps use Chinese labels and require a supported CJK font in Windows Fonts.
 
@@ -16,10 +22,11 @@ Pair with Bridge 4.5. Use city_bus_status before assuming a bus milestone is loc
 
 | Mode | mcpServers | Codex TOML | VS Code servers |
 |---|---|---|---|
-| Observe · 32 tools | observe.json | observe.toml | observe.vscode.json |
-| Play · 56 tools | play.json | play.toml | play.vscode.json |
+| Observe · 33 tools | observe.json | observe.toml | observe.vscode.json |
+| Focus · 17 tools | focus.json | focus.toml | focus.vscode.json |
+| Play · 57 tools | play.json | play.toml | play.vscode.json |
 
-Start in observe mode. It includes all ten spatial and diagnostic helpers. Play adds simulation control, budgets, construction and saves. Direct server invocation defaults to observe. Use the generated play config with explicit `--play` to edit. A successful handshake with ready=false means the bridge is not ready for this client yet. Read the reason returned by city_start.
+Start in observe mode. It includes the spatial and diagnostic helpers. Play adds simulation control, budgets, construction and saves. Direct server invocation defaults to observe. Use the generated play config with explicit `--play` to edit. A successful handshake with ready=false means the bridge is not ready for this client yet. Read the reason returned by city_start.
 
 **First prompt**
 

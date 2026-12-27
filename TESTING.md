@@ -5,7 +5,7 @@ Use the portable runtime or a Python 3.13 environment with app/requirements.txt.
 | Check | Command in portable build | What it proves |
 |---|---|---|
 | Offline | check.cmd | Unit tests, MCP discovery, synthetic IPC, stale session rejection, planning and partial upgrades. No game required. |
-| Handshake | setup.cmd | Regenerates six configs, starts both modes, checks resource and prompt discovery and read-only refusal. A deliberate city_pause rejection may log a warning. |
+| Handshake | setup.cmd | Regenerates nine configs, starts all three modes, checks resource and prompt discovery and read-only refusal. A deliberate city_pause rejection may log a warning. |
 | Live reads | runtime\python.exe -B -X utf8 app\verify_live.py | Inspect the currently loaded game, roads, transport and utilities. |
 | Live MCP | runtime\python.exe -B -X utf8 app\test_maps_live.py | Read the city via observe mode, verify planning calls and PNG dimensions. Pause before the test for stable frames. |
 
