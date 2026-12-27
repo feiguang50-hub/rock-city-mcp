@@ -1,6 +1,12 @@
 # Changes
 
-## Unreleased · 1.5.0.dev8
+## Unreleased · 1.5.0.dev9
+
+- Use `setup.cmd --game auto` for Steam and `check.cmd --city --target 25000` for a read-only check of the generated client settings.
+- Request one priority with `city_review(detail="next", target=25000)` or after a bounded run with `city_watch(wait=true, report="next", seconds=18, goal=25000)`. The suggestion itself issues no quote or construction order.
+- Compare school and park sites along streets, look beyond dense blocks and favour links between separate tree-lined roads. Check fire access with and without temporary street blockages.
+
+## 1.5.0.dev8
 
 - Inspect damaged and abandoned buildings while the game is paused by a prompt. Refresh city_repairs after the pause clears for current repair quotes.
 

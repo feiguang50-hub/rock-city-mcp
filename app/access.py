@@ -113,14 +113,15 @@ class Streets:
         return estimate
 
 
-def live_edges(rows, details):
+def live_edges(rows, details, *, include_blocked=False):
     from atlas import path
 
     for row in rows:
         info = details.get(row[0])
         if not info or any(word in info[1].lower() for word in ("highway", "motorway", "ramp")):
             continue
-        if set(info[2].split(", ")) & {"Collapsed", "Blocked", "Flooded"}:
+        flags = set(info[2].split(", "))
+        if flags & {"Collapsed", "Flooded"} or ("Blocked" in flags and not include_blocked):
             continue
         yield row[0], row[1], row[2], path({"details": details}, row)
 

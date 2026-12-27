@@ -1,7 +1,7 @@
 """In-process decision summaries. No durable state, construction or ticket creation."""
 
 from collections import Counter, defaultdict
-from math import dist
+from math import ceil, dist, floor
 from statistics import mean
 from planning import is_park, bus_points, chunks, survey, warning_counts
 from access import Streets, live_edges
@@ -15,6 +15,7 @@ BAD = {
     "Collapsed",
     "CustomName",
     "Flooded",
+    "Blocked",
     "StopLeft",
     "StopRight",
     "StopAll",
@@ -231,7 +232,28 @@ def eligible(r, details, stops):
     return dist(r[3], r[4]) >= 16 and all(point_gap(p, r[3], r[4]) > 16 for p in stops)
 
 
-def park_plan(read, svc, rows, parks, unserved, peak, *, network=None, homes=(), details=None, schools=()):
+def civic_roads(rows, peak, points, network):
+    """Rank streets near potential beneficiaries. Include the edge of each catchment."""
+    bins = Counter((round(x / 100), round(z / 100)) for x, z in points)
+    ranked = []
+    for r in rows:
+        if peak[r[0]] >= 70 or (network and r[0] not in network.ends):
+            continue
+        # Half a bin diagonal plus the maximum lateral offset of a site.
+        p = midpoint(r)
+        radius = 400 + 71 + 64 + r[6] / 2
+        score = sum(
+            bins[x, z]
+            for x in range(ceil((p[0] - radius) / 100), floor((p[0] + radius) / 100) + 1)
+            for z in range(ceil((p[1] - radius) / 100), floor((p[1] + radius) / 100) + 1)
+            if dist(p, (100 * x, 100 * z)) <= radius
+        )
+        if score:
+            ranked.append((-score, r[0]))
+    return [k for _, k in sorted(ranked)[:480]]
+
+
+def park_plan(read, svc, rows, parks, unserved, peak, *, network=None, homes=(), details=None, schools=(), industry=()):
     assets = [
         r for r in svc["catalog"]
         if r[1] in ("Regular Park", "dog-park-fence") and r[2] == "ParkAI" and r[7]
@@ -250,19 +272,11 @@ def park_plan(read, svc, rows, parks, unserved, peak, *, network=None, homes=(),
     demand_points = [homes[i] for i in street_homes] if network else unserved
     if not demand_points:
         return []
-    # Use a coarse count of unserved homes to avoid expensive per-road surveys on whole maps.
-    bins = Counter((round(x / 100), round(z / 100)) for x, z in demand_points)
-    demand = sorted(bins, key=bins.get, reverse=True)[:120]
-
-    def priority(r):
-        p = midpoint(r)
-        return sum(bins[x, z] for x, z in demand if dist(p, (100 * x, 100 * z)) <= 260)
-
-    roads = [r for r in rows if peak[r[0]] < 70 and (not network or r[0] in network.ends)]
-    ids = [r[0] for r in sorted(roads, key=priority, reverse=True)[:144] if priority(r)]
+    ids = civic_roads(rows, peak, demand_points, network)
     candidates = []
     for asset in assets:
         sites = [v for g in chunks(ids, 48) for v in read("sites", asset[0], *g)["sites"]]
+        sites = residential_sites(sites, industry)
         candidates.extend(park_sites(
             read, sites, asset, parks, unserved, demand_points, network, street_homes,
             school_links, details,
@@ -341,21 +355,83 @@ def choose_parks(candidates):
     return selected
 
 
+def residential_sites(sites, industry):
+    # A planning setback, not a pollution reading.
+    return [v for v in sites if all(dist(v[3], p) >= 110 for p in industry)]
+
+
+def school_sites(read, svc, rows, peak, homes, anchors, stops, details, network, name, industry):
+    asset = next((a for a in svc["catalog"] if a[1] == name and a[2] == "SchoolAI" and a[7]), None)
+    if not asset:
+        return []
+    present = network.distances([network.attach(p) for n, p in anchors if n == name], limit=400)
+    links = [(p, network.attach(p)) for p in homes]
+    missing = [p for p, h in links if h and present(h) > 400]
+    ids = civic_roads(rows, peak, missing or homes, network)
+    sites = [v for group in chunks(ids, 48) for v in read("sites", asset[0], *group)["sites"]]
+    sites = residential_sites(sites, industry)
+    # Distinct frontages first. The game still has to accept the quote.
+    ranked = sorted(sites, key=lambda v: -sum(dist(v[3], p) <= 400 for p in missing or homes))
+    unique = {}
+    for v in ranked:
+        unique.setdefault(v[2], v)
+    bus = network.distances([network.attach(p) for p in stops], limit=250)
+    park = network.distances([network.attach(p) for n, p in anchors if is_park(n)], limit=200)
+    candidates = []
+    for b, o, k, p, _ in survey(read, list(unique.values())[:64], 3):
+        link = network.attach(p, segment=k)
+        if not link:
+            continue
+        reach = network.distances([link], limit=400)
+        near = [h for _, h in links if reach(h) <= 400]
+        if not near:
+            continue
+        candidates.append(dict(
+            asset=asset[0], name=name, block=b, offset=o, point=p, segment=k,
+            cost_cents=asset[5], homes_400m=len(near), new_homes_400m=sum(present(h) > 400 for h in near),
+            tree_frontage=details[k][1] == TREES, bus_250m=bus(link) <= 250, park_200m=park(link) <= 200,
+        ))
+    return sorted(candidates, key=lambda v: (
+        -v["new_homes_400m"], -v["bus_250m"], -v["park_200m"], -v["tree_frontage"],
+        -v["homes_400m"], peak[v["segment"]],
+    ))[:2]
+
+
+def tree_components(existing):
+    adjacent = defaultdict(set)
+    for _, a, b, *_ in existing:
+        adjacent[a].add(b)
+        adjacent[b].add(a)
+    labels = {}
+    for root in adjacent:
+        if root in labels:
+            continue
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            if node not in labels:
+                labels[node] = root
+                stack.extend(adjacent[node])
+    return labels
+
+
 def landscape(rows, details, stops, peak, homes, anchors, target):
     existing = [r for r in rows if details.get(r[0], [None, None])[1] == TREES]
-    ends = {n for r in existing for n in r[1:3]}
+    labels = tree_components(existing)
     quiet = [r for r in rows if peak[r[0]] < 65 and eligible(r, details, stops)]
     ranked = []
     if target is not None:
         for chain in groups(quiet, 0.9):
-            if len(chain) < 2:
-                continue
             mids = [midpoint(r) for r in chain]
             landmarks = [name for name, p in anchors if any(dist(p, q) <= 145 for q in mids)]
             near = sum(any(dist(p, q) <= 110 for q in mids) for p in homes)
-            joins = len(ends.intersection(n for r in chain for n in r[1:3]))
+            touched = {n for r in chain for n in r[1:3] if n in labels}
+            joins = len(touched)
+            merged = max(0, len({labels[n] for n in touched}) - 1)
+            if len(chain) < 2 and not merged:
+                continue
             length = round(sum(r[6] for r in chain))
-            score = near + 20 * min(2, joins) + 14 * len(landmarks)
+            score = near + 20 * min(2, joins) + 14 * len(landmarks) + 40 * merged
             if not score:
                 continue
             ranked.append(
@@ -365,13 +441,13 @@ def landscape(rows, details, stops, peak, homes, anchors, target):
                         segments=[r[0] for r in chain],
                         metres=length,
                         homes_near=near,
-                        links=joins,
+                        links=joins, joined_components=merged,
                         landmarks=landmarks[:4],
                     ),
                 )
             )
     return dict(
-        tree_m=round(sum(r[6] for r in existing)),
+        tree_m=round(sum(r[6] for r in existing)), components=len(set(labels.values())),
         target=target,
         options=[v for _, v in sorted(ranked, key=lambda x: -x[0])[:2]],
     )
@@ -407,8 +483,8 @@ def pulse(read, snap=None):
     )
 
 
-def plan(read, history=(), observations=None):
-    snap = read("summary")
+def plan(read, history=(), observations=None, *, snap=None, svc=None, school=None):
+    snap = snap or read("summary")
     s = snap["state"]
     if not s["paused"]:
         raise ValueError(
@@ -421,8 +497,13 @@ def plan(read, history=(), observations=None):
             raise ValueError("Frame changed during motion sample")
         collect(motion, [], observations)
     rows = snap["traffic"]["segments"]
-    homes = [r[2] for r in read("footprints")["buildings"] if r[6] == "Residential"]
-    svc = read("services")
+    buildings = read("footprints")["buildings"]
+    homes = [r[2] for r in buildings if r[6] == "Residential"]
+    industry = [
+        r[2] for r in buildings if r[6] == "Industrial" or r[1] in
+        ("Coal Power Plant", "Oil Power Plant", "Landfill Site", "Combustion Plant", "Water Outlet")
+    ]
+    svc = svc or read("services")
     stops = bus_points(snap["transit"]["lines"])
     types = {r[1]: r[0] for r in read("roadtypes")["types"] if r[5] and r[2] == 16}
     details = {
@@ -441,13 +522,16 @@ def plan(read, history=(), observations=None):
     unserved = [p for p in homes if all(dist(p, q) > 250 for q in parks)]
     trees = landscape(rows, details, stops, peak, homes, anchors, types.get(TREES))
     network = Streets(live_edges(rows, details))
-    options = park_plan(
+    options = [] if school else park_plan(
         read, svc, rows, parks, unserved, peak,
         network=network, homes=homes, details=details,
-        schools=[point for name, point in anchors if "School" in name],
+        schools=[point for name, point in anchors if "School" in name], industry=industry,
     )
+    campuses = school_sites(
+        read, svc, rows, peak, homes, anchors, stops, details, network, school, industry
+    ) if school else []
     end = read("state")
-    if not end["paused"] or end["frame"] != s["frame"]:
+    if not end["paused"] or end["frame"] != s["frame"] or end["forced"] != s["forced"]:
         raise ValueError("Frame changed, review again")
     return dict(
         city=pulse(read, snap),
@@ -456,5 +540,5 @@ def plan(read, history=(), observations=None):
         homes=len(homes),
         bus_250m=sum(any(dist(p, q) <= 250 for q in stops) for p in homes),
         park_250m=len(homes) - len(unserved),
-        parks=options,
+        parks=options, schools=campuses,
     )

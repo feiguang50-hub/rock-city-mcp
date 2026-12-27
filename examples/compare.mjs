@@ -27,6 +27,9 @@ try {
   }
   const {session, mode, synthetic} = await call('city_start');
   assert(mode === 'demo' && synthetic && session);
+  const brief = await call('city_review', {session, detail:'next', target:40});
+  assert.match(brief.reason, /utility/);
+  assert(!brief.inspect);
   const query = {session, radius:40};
   const before = await call('city_coverage', query);
   const routes = [];

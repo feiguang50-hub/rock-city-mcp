@@ -4,6 +4,14 @@ In demo mode use only the synthetic scenario. Call city_bus_plan with points=[[0
 In live modes, the first preview or mutation holds the writer lock until this server exits. On writer contention, do not retry. Ask which client owns the session and keep reading if useful.
 Use the user's language. Work on the user's requested city and objective only. Do not start or stop the game yourself unless asked. Keep the user's mouse and keyboard free.
 
+## Choose one priority
+
+On a loaded city, call city_start and check the city and session. Pause first if authorized. Call city_review with that session, detail="next" and the desired target population, or omit target to inspect current needs. The response includes a reason. If inspect is present, check that it fits the goal before using its tool and args. A preview reserves no funds. Observe mode only suggests reads.
+
+For an authorized change, save a checkpoint, inspect the quote and spend at most the quoted amount. Check each result. Then use city_watch with wait=true, report="next", seconds=18 and goal set to the same population. Check stop_verified, report_error, status, alerts and the affected facilities. A stop at goal ends the run. Never loop over suggestions unattended.
+
+The projection assumes current per-person usage with 12% utility headroom. School seats have no reserve. A site near industry is screened out at 110 m. This is a planning setback. Fire access compares standard stations over open streets and with blocked roads reopened. Null means no matching path was found. A station more than 1 km away may prompt a closer site check. Distance cannot predict which vehicle responds.
+
 ## Efficient existing-city review
 
 Call city_start once and confirm session. For a quick pulse call city_review. For planning pause and use city_review(detail="plan") to check park gaps, active transit proximity and low-traffic tree links. For traffic take city_watch(wait=true,report="plan",seconds=24,milestones=true) instead of polling. Confirm stop_verified and absence of report_error. If reporting fails inspect state, never repeat the simulation blindly. The default full report remains available. Focus mode limits the catalog to common planning tasks and still permits writes.

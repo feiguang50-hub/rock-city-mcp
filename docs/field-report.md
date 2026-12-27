@@ -151,3 +151,19 @@ We chose the 14-stop southern loop because it reached more homes and had less tr
 | 5–8 | 2, 3, 3, 5 | 90.9%, 91.2%, 90.7%, 89.3% |
 
 By the end of the first window, a different store with a new building ID occupied the same site. The line still reported zero passengers. We cannot credit the bus with the redevelopment or tell where passengers got off. By the eighth check the other six lines reported 21–180 resident passengers each. We kept the new route in the trial save. A count of buildings in reach says little about how many people will ride.
+
+## One decision at a time
+
+We tested the development server on a live Bridge 4.6 save in focus mode. The city started with 23,860 residents. A projection to 25,000 at the current rate of enrolment needed 4,072 secondary school places. The city had 4,000. A high school and a small park both ranked first on the same site. We chose the school and checked its active flag after advancing. Capacity rose to 5,000. At the last check the new school reported 345 students.
+
+We used the same 1,154 residential buildings and street network for two distance calculations. Excluding the new school put 363 homes within 400 m of a high school. Including it raised that count to 403. The calculation uses street centrelines and building offsets. It cannot show which students attend which school.
+
+After ten traffic samples, the next review identified three adjoining streets beside a park. Upgrading those streets added 160 m of tree frontage and joined two separate networks. The number of connected groups of tree-lined roads fell from nine to eight. All 2,188 building IDs and the stops on seven bus routes survived the edit. The game reported 50,000 cents spent.
+
+### What the fire exposed
+
+An office fire blocked its frontage. Snapping to a different road gave a misleading distance. The planner now holds the incident on its original street and reports two estimates, one with blocked roads excluded and one assuming they reopen. We measured 1,620 m to the closest of the original standard stations and 572 m to a newly opened fire house with the street reopened. A second fire at a power plant interrupted the test. Both fires cleared and the plant was active again. The game did not identify which trucks responded.
+
+### What a shorter answer leaves out
+
+At 24,188 residents the city was paused at 95% traffic flow. In a single comparison, four tool calls for the full plan, horizon, dispatch and repairs returned 4,560 bytes of compact UTF-8 JSON. One next-priority query for 25,000 residents returned 656 bytes. It flagged projected water and sewage capacity under a 12% reserve assumption and skipped site searches. The measurements exclude tool definitions and protocol overhead. They do not measure tokens or establish equivalent detail. Request the full reports when comparing alternatives.

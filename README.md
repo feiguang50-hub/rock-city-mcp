@@ -4,27 +4,28 @@
 
 Rock City connects a local MCP client to **Cities: Skylines 1** on Windows. A C# mod reads the running city and submits work to the simulation thread. The agent can inspect roads, compare service coverage, place buildings, build transit lines and save a new checkpoint. Your mouse and keyboard stay free while the city is loaded.
 
-In a [playthrough from 15,039 to 20,196 residents](docs/field-report.md), the city added a second district and three street connections across the boundary. The tricky part was waste collection. Emptying a landfill brought the storage figure down while complaints rose from zero to three. Check the trucks and the affected blocks before ordering another transfer.
+Start with **observe** and a paused save. Ask your agent a specific question.
 
-Start in **observe** on an existing city. Back up your save before enabling edits. The source release includes the Mod source. You supply the game, its assemblies and the MCP client.
+> If this city grows to 25,000, what should I address first? Explain the evidence and leave the city unchanged.
 
-On main, `city_dispatch` shows each landfill separately. To check whether a warning stays on the same building, use `city_watch(wait=true, report="waste", seconds=20)` in play or focus mode. [Two factories reported problems](docs/field-report.md#tracking-garbage-warnings) during one test even though the first and last checks were clear.
+On main, the agent calls `city_start` and then `city_review(detail="next", target=25000)` with the returned session. On v1.4.0 use `city_horizon` and `city_review(detail="plan")` separately.
 
-In the [industrial district test](docs/field-report.md#joining-two-dead-ends), two dead ends were 2,044 m apart by street. A 320 m tree-lined connection joined them without removing any buildings. On main, try `city_shortcuts` while paused. Use `city_chain_plan` with `inspect=true` to check each segment after construction.
+In a [live run](docs/field-report.md#one-decision-at-a-time) the best park and high school sites competed for the same lot. The agent identified a projected shortage of school places. We chose the school and checked the streets after it opened. Forty more residential buildings had an estimated walk of 400 m or less to a high school. Three short upgrades then joined two tree-lined networks.
 
 ## Connect your own city
 
-Live play requires Windows x64, 64-bit Python 3.13, a local installation of the original Cities: Skylines, the Windows .NET Framework compiler and an MCP client with local stdio support. Use PowerShell in a writable checkout. Substitute your game folder.
+Live play requires Windows x64, 64-bit Python 3.13, a local installation of the original Cities: Skylines, the Windows .NET Framework compiler and an MCP client with local stdio support. On main, Steam users can run this in PowerShell from a writable checkout.
 
 ~~~powershell
-py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
+.\setup.cmd --game auto
 ~~~
 
-On Windows, `setup.cmd` is a shortcut for the same command and accepts the same arguments.
+If discovery fails, or on v1.4.0, replace `auto` with the quoted path to your game folder. For a synthetic demo run `.\setup.cmd` without arguments.
 
 1. Setup creates `.venv`, installs pinned dependencies, builds the mod, generates local settings and tests against an isolated profile. **Skip `--game` for demo only.** Live modes should report `ready=false` during setup.
 2. For live use, close the game and run `.\mod\deploy.ps1`. Enable **Rock City Bridge 4.7** for the development checkout or **4.6** for v1.4.0 in Content Manager, then load a city. Keep an independent save backup. [Installation and rollback](docs/setup.md).
-3. Merge one generated entry from `config/` into your client and reconnect. Use `.json` for `mcpServers`, `.toml` for Codex or `.vscode.json` for VS Code. Setup leaves existing client settings alone.
+3. On main, run `.\check.cmd --city --target 25000` to check the city through the generated observe settings. This command leaves the simulation unchanged.
+4. Merge one generated entry from `config/` into your client and reconnect. Use `.json` for `mcpServers`, `.toml` for Codex or `.vscode.json` for VS Code. Setup leaves existing client settings alone.
 
 | Config prefix | Tools | Writes | Start here for |
 |---|---:|:---:|---|
@@ -33,11 +34,11 @@ On Windows, `setup.cmd` is a shortcut for the same command and accepts the same 
 | `focus` | 22 | Yes | Managing an existing city with a smaller tool list |
 | `play` | 63 | Yes | Roads, utilities, zones, budgets, buses and new saves |
 
-**First live prompt** · Use `observe` first.
+**Compare two bus routes in `observe`**
 
 > Call city_start. Confirm the city and session. Use city_health and city_coverage to locate the largest bus gap. Compare two routes, check the line unlock and show the assumptions. Do not change the city.
 
-**Next experiment** · Use a disposable save in `play` with a spending limit you choose.
+**Test a road upgrade in `play` on a disposable save**
 
 > Verify the city, pause and save a new checkpoint. Find a persistently busy corridor. Quote one small upgrade within my budget. Apply once, inspect partial results and compare equal traffic windows after the traffic settles. Pause again and report spending, alerts and any displaced congestion.
 

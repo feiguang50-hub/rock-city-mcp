@@ -3,6 +3,8 @@
 import unittest
 import review
 import server
+import turn
+from demo_city import DemoCity
 from unittest.mock import patch
 
 
@@ -278,6 +280,101 @@ class Review(unittest.TestCase):
             {1: 0, 2: 0, 3: 0},
         )
         self.assertEqual([(o["block"], o["extra_homes"]) for o in options], [(2, 2)])
+
+    def test_landscape_fills_gap_only_between_distinct_components(self):
+        for k in (1, 3):
+            self.info[k][1] = review.TREES
+
+        def plan():
+            return review.landscape(self.rows, self.info, [], {r[0]: 5 for r in self.rows}, [], [], 56)
+
+        self.assertEqual(plan()["components"], 2)
+        self.assertEqual(plan()["options"][0]["segments"], [2])
+        self.assertEqual(plan()["options"][0]["joined_components"], 1)
+        self.info[2][2] = "Created, Blocked"
+        self.assertFalse(plan()["options"])
+        self.info[2][2] = "Created"
+        self.rows.append([4, 1, 4, [80, 0], [320, 0], 0, 240])
+        self.info[4] = [4, review.TREES, "Created"]
+        self.assertFalse(plan()["options"])
+
+    def test_civic_screen_preserves_edge_streets_and_excludes_industry(self):
+        rows = [[i, i, i+1, [300, 0], [380, 0], 1, 80] for i in range(180)]
+        peak = {r[0]: 5 for r in rows}
+        peak[5] = 90
+        roads = review.civic_roads(rows, peak, [[0, 0]], None)
+        self.assertIn(175, roads)
+        self.assertNotIn(5, roads)
+        sites = [[1, 1, 2, [109, 0]], [2, 1, 2, [111, 0]]]
+        self.assertEqual(review.residential_sites(sites, [[0, 0]]), sites[1:])
+
+    def test_fire_does_not_snap_across_a_blockage(self):
+        def read(cmd, *args):
+            if cmd == "roadinfo":
+                return dict(roads=[[i, review.BASIC, "Created, Blocked" if i == 2 else "Created",
+                                    [1, 0], [-1, 0]] for i in args])
+            self.assertEqual(cmd, "services")
+            return dict(facilities=[[7, "Fire House", [120, 0], 1, "Active"]], catalog=[])
+
+        result = turn.fire_access(read, self.rows, [170, 0])
+        self.assertEqual(result["frontage"], 2)
+        self.assertIsNone(result["open_streets_m"])
+        self.assertEqual(result["if_unblocked_m"], 50)
+        self.assertTrue(result["frontage_blocked"])
+
+    def test_next_school_projection_and_mode(self):
+        city = DemoCity()
+        city.cash = 6000000
+        for row in city.roads:
+            row[5] = 2
+
+        def read(cmd, *args):
+            if cmd == "repairs":
+                return dict(items=[])
+            if cmd == "waste":
+                return dict(sites=[], generation=0)
+            result = city.reply(cmd, *args)
+            if cmd == "summary":
+                result["state"].update(water_raw=[1, 3], power_raw=[1, 3])
+            if cmd == "services":
+                result["secondary"] = [2, 3]
+                result["catalog"].append([18, "High School", "SchoolAI", 6, 5, 1000000, 10000, True])
+            return result
+
+        for mode in ("focus", "observe"):
+            result = turn.assess(read, mode, 40)
+            self.assertEqual(result["needs"], {"secondary": 1})
+            self.assertEqual(result["proposal"]["name"], "High School")
+            self.assertEqual(result["proposal"]["new_homes_400m"], 8)
+            self.assertEqual("inspect" in result, mode == "focus")
+        self.assertRaises(ValueError, turn.assess, read, "play", 40, expected_frame=43)
+        city.cash = 500000
+        self.assertNotIn("inspect", turn.assess(read, "play", 40))
+
+    def test_next_watch_respects_custom_guard_and_keeps_history(self):
+        city = DemoCity()
+        snap = city.reply("summary")
+        snap["state"]["run_status"] = "traffic"
+        with patch.object(server.assistants, "reader", return_value=lambda cmd: (
+            snap if cmd == "summary" else city.reply(cmd)
+        )), patch.object(server.background, "watch", return_value=snap["state"]):
+            result = server.city_watch("x", seconds=1, wait=True, report="next", min_flow=96)
+        self.assertTrue(result["stop_verified"])
+        self.assertIn("traffic", result["report"]["reason"])
+        self.assertEqual(result["report"]["traffic"]["samples"], 1)
+        self.assertNotIn("inspect", result["report"])
+
+    def test_next_stops_on_warning_and_changed_frame(self):
+        city = DemoCity()
+        snap = city.reply("summary")
+        snap["alerts"]["sites_and_alerts"] = [[4, "School", [3, 7], "Active", "NoFuel", "None"]]
+        def read(cmd):
+            return snap if cmd == "summary" else city.reply(cmd)
+        result = turn.assess(read, "focus")
+        self.assertEqual(result["inspect"]["tool"], "city_nearby")
+        self.assertEqual(result["incidents"][0]["point"], [3, 7])
+        snap["state"]["frame"] += 1
+        self.assertRaises(ValueError, turn.assess, read, "focus")
 
     def test_tree_links(self):
         self.info[1][1] = review.TREES

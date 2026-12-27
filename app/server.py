@@ -6,6 +6,7 @@ import time
 import background
 import planning
 import review
+import turn
 import metro
 from mcp.server.fastmcp import FastMCP
 from city import request
@@ -51,7 +52,7 @@ Use city_map(layer="traffic") and city_corridors for busy streets. A snapshot do
 Use city_coverage(metric="street") while paused for detours. Add stop=[bus line number,1-based ordinal] to test removal and adjacent moves without changing the line. For transit inspect city_bus_status. Compare two 3-24 stop proposals in one city_bus_plan call with points and compare_points at the same radius. Check snapped stops, projected home counts and difference. Default direct. Use metric="street" when paused, then inspect streets.detours, streets.max_walk_m and newly_covered. Review an existing route via city_bus_status(line=number).
 Use city_dispatch for waste pressure and city_repairs to inspect damage. Report observations, a recommendation and unresolved risks. Do not claim changes or spend funds."""
 elif FOCUS:
-    GUIDE = """Call city_start, verify city and pause. Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts. Evaluate crossings via city_expansion(compare=false). Inspect city_repairs and checkpoint before city_repair. Switch to play for city_waste_cycle.
+    GUIDE = """Call city_start, verify city and pause. Call city_review(detail="next",target=desired_population). Inspect is a suggestion only. For a traffic window use city_watch(report="next",wait=true,seconds=18,goal=desired_population). Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts. Evaluate crossings via city_expansion(compare=false). Inspect city_repairs and checkpoint before city_repair. Switch to play for city_waste_cycle.
 Density >=70 in at least two thirds of observations indicates sustained load, not delay. Bridge 4.7 distinguishes stopped buses and stationary vehicle clusters. Park plans report direct reach at 250 m and estimated street reach at 400 m when available.
 Checkpoint via city_save_as. Preview one group via city_road_batch_preview(segments,target), inspect price, commit once with city_road_batch_apply(ticket,max_cents=total_cents). Check stop, uncertain and new IDs.
 For parks use city_service_preview(asset,block,offset) then city_build_apply. Inspect the site on city_map. After upgrades let traffic settle before repeating an equal window. Never replay ambiguous writes. Use city_save_status for saves and city_review for brief updates. Switch to play for other construction."""
@@ -59,12 +60,12 @@ For parks use city_service_preview(asset,block,offset) then city_build_apply. In
 mcp = FastMCP(
     "Rock City MCP",
     instructions=GUIDE if DEMO else (
-        "Cities: Skylines 1 on this PC. Mode: observe. Call city_start first. Use city_review, "
+        "Cities: Skylines 1 on this PC. Mode: observe. Call city_start then city_review(detail=next) while paused. Use "
         "city_coverage and city_map to investigate. Compare bus routes via city_bus_plan with "
         "compare_points. Report limitations and leave the city unchanged. "
         "See rockcity://guide. Costs are cents, coordinates are [x,z] metres."
     ) if READ_ONLY else (
-        f"Cities: Skylines 1 on this PC. Mode: {MODE}. Call city_start first, then city_review. Use city_map for PNG maps, city_nearby for numeric spatial queries. "
+        f"Cities: Skylines 1 on this PC. Mode: {MODE}. Call city_start then city_review(detail=next) while paused. Use city_map for PNG maps, city_nearby for numeric spatial queries. "
         "Read rockcity://guide for examples. Use only the current session and the user's goals. "
         "Pause before edits. Preview, apply once, check partial results and actual spend. "
         "Never retry a timed-out mutation blindly. Costs are cents, coordinates are [x,z] metres. "
@@ -116,7 +117,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.5.0.dev8",
+        package="1.5.0.dev9",
         bridge="4.7",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),
@@ -151,7 +152,7 @@ def city_start() -> dict:
         next=(
             review.FORCED_PAUSE
             if state.get("forced")
-            else "Use city_review for status or detail=plan when paused. "
+            else "Use city_review for status or detail=next with a target population while paused. "
             "Check city name, traffic, demand, water, power, sewage and alerts. "
             + (
                 "Observation only. Report findings."
@@ -541,10 +542,14 @@ def city_district_plan(
 
 
 @expose
-def city_review(session: str, detail: Literal["pulse", "plan"] = "pulse") -> dict:
-    """Short operational summary. Paused plan adds park sites and tree links. Counts homes in a 250m radius. Park options include additional 400m street reach after prior selections. For persistent traffic proposals use city_watch(wait=true,report="plan"). Always preview before edits."""
+def city_review(session: str, detail: Literal["pulse", "plan", "next"] = "pulse", target: int = 0) -> dict:
+    """Pulse for status. Paused next selects one priority and optional inspection args. Target population (0=current) only with next. Capacity is projected. Access uses estimated street distances. Plan gives detailed traffic, park and tree options. No quotes or changes."""
     with control:
         read = assistants.reader(session)
+        if detail == "next":
+            return turn.assess(read, MODE, target)
+        if target:
+            raise ValueError("Use detail=next with a population target")
         return review.plan(read) if detail == "plan" else review.pulse(read)
 
 
@@ -560,10 +565,10 @@ def city_watch(
     milestones: bool = False,
     startup: bool = False,
     wait: bool = False,
-    report: Literal["full", "pulse", "plan", "waste"] = "full",
+    report: Literal["full", "pulse", "plan", "waste", "next"] = "full",
     garbage_limit: int = 0,
 ) -> dict:
-    """Run with guards. Default returns immediately. With wait=true, pulse returns compact status, waste tracks garbage by building (positive garbage_limit pauses on a sampled count, without changing transfers), and plan samples traffic every ~2s plus tree and park proposals. Dense means >=70 in at least 2/3 of snapshots. On 4.7 motion separates stopped buses from clusters of stationary vehicles. Neither proves delay. wait=true for <=30s polls locally and returns status plus health. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused. startup=true only under 500 residents with positive reserve and <=30s: tolerate operating loss and allow up to 8s for zero capacities to initialize."""
+    """Run with guards. Default returns immediately. With wait=true, next returns one priority at stop using goal for projections. With wait=true, pulse returns compact status, waste tracks garbage by building (positive garbage_limit pauses on a sampled count, without changing transfers), and plan samples traffic every ~2s plus tree and park proposals. Dense means >=70 in at least 2/3 of snapshots. On 4.7 motion separates stopped buses from clusters of stationary vehicles. Neither proves delay. wait=true for <=30s polls locally and returns status plus health. Poll city_state. Zero goal disables population stop. Optional milestone dismissal leaves the game paused. startup=true only under 500 residents with positive reserve and <=30s: tolerate operating loss and allow up to 8s for zero capacities to initialize."""
     with control:
         if not wait and report != "full":
             raise ValueError("Set wait=true for a report")
@@ -575,19 +580,22 @@ def city_watch(
             raise ValueError("Use at most 30s with wait=true")
         observations, warnings = {}, {}
         source = "summary"
-        if report == "plan" and review.supports_motion(read("state")):
+        planning_report = report in ("plan", "next")
+        if report == "next" and not 0 <= goal <= 1000000:
+            raise ValueError("Use goal 0-1000000")
+        if planning_report and review.supports_motion(read("state")):
             source = "motion"
 
         def sample():
             snap = read(source)
-            if report == "plan":
+            if planning_report:
                 review.collect(snap, history, observations)
             else:
                 warnings[snap["state"]["frame"]] = metro.garbage_sites(snap["alerts"])
             return snap
 
         stopped_for_garbage = False
-        if report in ("plan", "waste"):
+        if planning_report or report == "waste":
             initial = sample()["state"]
             if garbage_limit and len(warnings[initial["frame"]]) >= garbage_limit:
                 raise ValueError("Garbage limit already reached. Inspect city_dispatch before advancing.")
@@ -600,7 +608,7 @@ def city_watch(
         next_sample = time.monotonic() + 1.8
         while not result["paused"] and time.monotonic() < end:
             time.sleep(min(1, seconds))
-            if report in ("plan", "waste") and time.monotonic() >= next_sample:
+            if (planning_report or report == "waste") and time.monotonic() >= next_sample:
                 result = sample()["state"]
                 if (
                     garbage_limit and not result["paused"] and result["run_status"] == "running"
@@ -625,6 +633,8 @@ def city_watch(
                     report_data["collection"] = metro.collection_report(warnings)
                     if stopped_for_garbage:
                         report_data["collection"]["stop_at"] = garbage_limit
+                elif report == "next":
+                    report_data = turn.assess(read, MODE, goal, history, observations, result["frame"])
                 elif report == "plan":
                     report_data = review.plan(read, history, observations)
                 else:

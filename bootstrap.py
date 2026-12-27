@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -12,14 +13,51 @@ ROOT = Path(__file__).resolve().parent
 PYTHON = ROOT / ".venv" / "Scripts" / "python.exe"
 
 
+def steam_libraries(root):
+    yield root
+    index = root / "steamapps/libraryfolders.vdf"
+    if index.is_file():
+        for line in index.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            match = re.fullmatch(r'\s*"path"\s+"([^"]+)"\s*', line)
+            if match:
+                yield Path(match[1].replace("\\\\", "\\"))
+
+
+def find_game():
+    import winreg
+
+    candidates = []
+    if os.environ.get("CITIES_SKYLINES_DIR"):
+        candidates.append(Path(os.environ["CITIES_SKYLINES_DIR"]))
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            steam, _ = winreg.QueryValueEx(key, "SteamPath")
+    except OSError:
+        steam = Path(os.environ["ProgramFiles(x86)"]) / "Steam"
+    for folder in steam_libraries(Path(steam)):
+        candidates.append(folder / "steamapps/common/Cities_Skylines")
+    matches = {p.resolve() for p in candidates if (p / "Cities.exe").is_file()
+               and (p / "Cities_Data/Managed/ICities.dll").is_file()}
+    if len(matches) != 1:
+        raise ValueError("No unique Steam installation found. Supply --game with the full Cities_Skylines path.")
+    return matches.pop()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--game", type=Path, help="Also compile the mod using a local game installation."
+        "--game", type=Path, help="Compile the mod from your game folder. Use auto for Steam."
     )
     args = parser.parse_args()
     if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or sys.maxsize < 2**32:
         parser.error("Use 64-bit Python 3.13 on Windows.")
+    if args.game == Path("auto"):
+        try:
+            args.game = find_game()
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+    if args.game and not (args.game / "Cities_Data/Managed/ICities.dll").is_file():
+        parser.error("Missing ICities.dll. Supply the Cities_Skylines game folder.")
     if not PYTHON.exists():
         venv.create(ROOT / ".venv", with_pip=True)
 

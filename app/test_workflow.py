@@ -15,6 +15,10 @@ class Fixture(DemoCity):
         self.edits = []
 
     def reply(self, cmd, *args):
+        if cmd == "repairs":
+            return {"items": []}
+        if cmd == "waste":
+            return {"sites": [], "generation": 0}
         if cmd == "utilities":
             return {"links": []}
         if cmd == "roadpreview":
@@ -69,6 +73,9 @@ async def test(paths):
                     return json.loads(response.content[0].text)
 
                 assert (await call("review"))["flow"] == 93
+                brief = await call("review", detail="next", target=40)
+                assert brief["inspect"] == dict(tool="city_horizon", args=dict(session=SID, target=40))
+                assert not fixture.edits
                 status = await call("review", detail="plan")
                 assert status["traffic"]["samples"] == 1 and status["homes"] == 8
                 assert (await call("health"))["loads"]["water_raw"]["percent"] is None

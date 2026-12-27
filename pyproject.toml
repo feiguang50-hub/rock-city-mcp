@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rock-city-mcp"
-version = "1.5.0.dev8"
+version = "1.5.0.dev9"
 description = "Local MCP server for planning and managing Cities: Skylines 1 cities"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -41,6 +41,7 @@ include = [
     "/app/planning.py",
     "/app/review.py",
     "/app/server.py",
+    "/app/turn.py",
 ]
 
 [tool.hatch.build.targets.wheel.sources]

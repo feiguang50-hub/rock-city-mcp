@@ -1,5 +1,6 @@
 """Verify generated settings and MCP handshakes. No simulation commands."""
 
+import argparse
 import asyncio
 import json
 import logging
@@ -124,6 +125,8 @@ async def check_demo(client, tools, verbose=False):
     sid = start["session"]
     assert (await call("state"))["city"] == "Sandbox"
     assert (await call("review", detail="plan"))["homes"] == 8
+    brief = await call("review", detail="next", target=40)
+    assert "utility" in brief["reason"] and "inspect" not in brief
     assert (await call("health"))["loads"]["water_raw"]["percent"] is None
     current = await call("coverage", radius=40)
     assert current["covered"] == 0
@@ -182,7 +185,42 @@ async def check_demo(client, tools, verbose=False):
     return start
 
 
+async def inspect_city(target):
+    """Test the generated observe configuration without printing session keys."""
+    path = base / "config" / "observe.json"
+    if not path.is_file():
+        raise SystemExit("Run setup.cmd first.")
+    entry = json.loads(path.read_text(encoding="utf-8"))["mcpServers"]["rockcity"]
+    if entry != config("observe"):
+        raise SystemExit("Observe settings differ from this installation. Regenerate via app/configure.py.")
+    params = StdioServerParameters(**entry, env={"LOCALAPPDATA": os.environ["LOCALAPPDATA"]})
+    async with stdio_client(params) as streams, ClientSession(*streams) as client:
+        await client.initialize()
+
+        async def call(name, **args):
+            response = await client.call_tool(name, args)
+            if response.isError:
+                raise SystemExit(response.content[0].text)
+            return json.loads(response.content[0].text)
+
+        start = await call("city_start")
+        if start["mode"] != "observe" or not start["ready"]:
+            raise SystemExit(start.get("reason", "City unavailable") + ". " + start["next"])
+        report = await call("city_review", session=start["session"], detail="next", target=target)
+        if "inspect" in report:
+            report["inspect"]["args"].pop("session", None)
+        print(json.dumps(dict(city_name=start["state"]["city"], bridge=start["bridge"],
+                              package=start["package"], review=report), ensure_ascii=False, indent=2))
+
+
 async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--city", action="store_true", help="Check the loaded city through observe mode")
+    parser.add_argument("--target", type=int, default=0, help="Optional population projection with --city")
+    args = parser.parse_args()
+    if args.city:
+        await asyncio.wait_for(inspect_city(args.target), 120)
+        return
     for mode in ("demo", "observe", "play", "focus"):
         await asyncio.wait_for(check(mode), 60)
 

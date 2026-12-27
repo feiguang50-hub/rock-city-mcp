@@ -4,23 +4,28 @@
 
 用支持本地 MCP 的 AI 客户端经营 Windows 版《都市天际线》一代。载入存档后，Mod 在游戏里读取路网、建筑和车辆状态。AI 能在后台选址、修路、开公交、调整预算、另存进度，不用接管鼠标和键盘。
 
-我们在一座城市里从 15,039 人发展到 20,196 人，建第二城区时接通了三条跨区道路。期间有一次，填埋场库存从 85.5% 降到 82.9%，垃圾收运告警却从零增至三栋。这样的情况要先查车辆调度和告警位置，再决定是否继续转运。[查看这次实测](docs/field-report.md)。
+**第一次连接建议用只读的 `observe`。** 暂停城市后，可以这样问 AI。
 
-首次连接已有城市，建议先用 **observe** 只读巡检。允许 AI 动工前，单独备份存档。源码包包含 Mod 源码，游戏、运行库和 AI 客户端需自备。
+> 用 Rock City 检查当前城市。如果要发展到 2.5 万人，最先要解决什么？指出依据和位置，暂时别动工。
 
-实际选址时，学校旁的空地放不下普通公园，刚好能放一座 5×5 的狗公园。公园启用后，沿街估算 400 米内的住宅从 456 栋增到 516 栋。[查看实测和交通变化](docs/field-report.md#testing-a-smaller-park-in-the-game)。
+AI 先调用 `city_start` 确认城市，再用 `city_review(detail="next", target=25000)` 查优先事项。主分支支持这个用法。正式版 v1.4.0 可用 `city_horizon` 和 `city_review(detail="plan")` 分别查询。
+
+在一次[实机测试](docs/field-report.md#one-decision-at-a-time)中，高中和公园的首选地块重合了。检查学位缺口后先建高中，沿街 400 米内能到达高中的住宅从 363 栋增加到 403 栋。之后改了三段街道，把两片林荫路接起来，保留了原有建筑和公交站。覆盖范围采用路网估算。
 
 ## Windows 源码安装
 
-准备 64 位 Python 3.13。在可写的源码目录打开 PowerShell，替换成本机游戏路径。只想接入演示模式时运行 `py -3.13 bootstrap.py` 即可。
+准备 64 位 Python 3.13、游戏本体和支持本地 MCP 的 AI 客户端。主分支可以自动查找 Steam 安装目录。在源码目录打开 PowerShell 运行以下命令。
 
 ~~~powershell
-py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
+.\setup.cmd --game auto
 ~~~
+
+如果存在多份游戏或找不到游戏，把 `auto` 换成带引号的游戏目录。v1.4.0 需要直接填写目录。只看演示运行 `.\setup.cmd` 即可。
 
 1. 安装脚本创建虚拟环境，安装固定版本的依赖，按需编译 Mod，生成客户端配置并在隔离目录测试。测试时三个真实游戏模式显示 `ready=false` 属正常情况。
 2. 连接游戏时，先单独备份存档。退出游戏，运行 `.\mod\deploy.ps1`，在内容管理器启用 Rock City Bridge（主分支 4.7，v1.4.0 正式版 4.6），载入城市。已有同版 Mod 无需重装。遇到未知 DLL 请先保留原件，见[安装与恢复](docs/setup.md)。
-3. 从 `config/` 选一个模式的配置片段，合并到现有客户端设置，再重新连接。Codex 用 `.toml`，接受 mcpServers 的客户端用 `.json`，VS Code 用 `.vscode.json`。移动项目后需重新生成配置。
+3. 主分支可先运行 `.\check.cmd --city --target 25000`，通过只读配置核对城市名称和优先事项。这个命令不会推进游戏。
+4. 从 `config/` 选一个模式的配置片段，合并到现有客户端设置，再重新连接。Codex 用 `.toml`，接受 mcpServers 的客户端用 `.json`，VS Code 用 `.vscode.json`。移动项目后需重新生成配置。
 
 | 配置 | 工具数 | 能否修改游戏 | 用途 |
 |---|---:|---|---|
@@ -138,8 +143,8 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 | 交通诊断和分流 | city_corridors、city_shortcuts | 暂停后检查绕行、建筑冲突、电线和地形采样。单行限制和实际通行需另查 |
 | 道路批量升级 | city_road_batch_preview、city_road_batch_apply | 一次最多 16 段同一目标类型，先存档再报价，120 秒内提交。逐段核价，失败时保留已完成部分，禁止直接重试 |
 
-### 推荐给新 AI 的第一条指令
+### 用只读模式比较公交方案
 
-> 只使用 rockcity MCP。先调用 city_start，确认城市和模式。读 city_health，找出最需要改善的公共服务。用 city_coverage 定位住宅覆盖缺口，对照地图提出两个候选方案，说明费用、受益范围和风险。暂时不施工。
+> 先确认城市和模式，再找出公交覆盖最差的住宅区。用相同的步行距离比较两条候选路线，说明哪些住宅会受益，哪些仍然够不到站点。暂时不施工。
 
 覆盖按住宅栋数统计，不代表实际居民人数、步行时间或入学资格。道路和设施推荐采用有限候选采样。游戏负责最终施工检查。
