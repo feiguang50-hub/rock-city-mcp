@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased · 1.5.0.dev1
+
+- Compare two bus proposals with one optional `compare_points` argument. See net change, homes unique to either proposal and example building IDs. Existing single-route calls keep the same result structure.
+- Share road, stop and residential data between proposals. Skip distant stops during exact nearest-stop searches. See the [reproducible benchmark](TESTING.md#route-planning-benchmark).
+- Observe mode now returns a shorter handbook and prompt restricted to its available tools. The complete play guide remains available in the repository.
+
 ## 1.4.0 · First public release · 2026-12-27
 
 - Published the Python MCP server, Bridge 4.6 C# sources, documentation and synthetic tutorial under the [MIT License](LICENSE).

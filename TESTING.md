@@ -30,6 +30,19 @@ node examples/compare.mjs
 
 The [second client](examples/compare.mjs) starts a fresh demo-only stdio server. It reads the guide and prompt, compares both routes, checks the unlock, rejects a stale session and verifies that the town stayed unchanged. It also compares the returned building coordinates, stops, missed homes and service status with the [offline map](docs/route-lab.html). An intentional planner change requires reviewing the differences before updating the embedded sample. This tests two SDK implementations, not the reasoning quality of two AI models.
 
+## Route planning benchmark
+
+Run `python examples/benchmark.py --repeat 7 --json` on Python 3.13. To reproduce the baseline, copy the same script into the examples directory of a separate v1.4.0 checkout. It selects the older two-call interface there. Compare the final JSON lines for identical snapped stops and coverage results. Timings vary by machine.
+
+A Windows run with 6,000 synthetic residential buildings, 4,096 roads, 240 existing stops and two eight-stop proposals produced the following medians over seven trials.
+
+| Planner | Local computation | Mock bridge reads | Homes in reach, current / A / B |
+|---|---:|---:|---|
+| v1.4.0, two calls | 1,099 ms | 10 | 2,832 / 2,931 / 2,910 |
+| Paired comparison | 81 ms | 6 | 2,832 / 2,931 / 2,910 |
+
+This is a deterministic planner workload. It excludes game simulation, file transport, server startup and model inference. No claim about live game speed or token cost follows from these measurements.
+
 ## Optional local replay
 
 Use two atlas data.json files for the same city containing bus stops only. The atlas format does not retain transport types. The first file supplies the residential cohort. The second supplies replacement stops. Optionally append minX minZ maxX maxZ in metres.

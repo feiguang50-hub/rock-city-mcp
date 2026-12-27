@@ -1,8 +1,9 @@
 """Spatial planning from Bridge 4.5 rows. All distances in metres."""
 
+from bisect import bisect_left
 from collections import Counter
-from heapq import heappop, heappush
-from math import cos, sin, dist
+from heapq import heappop, heappush, nlargest, nsmallest
+from math import cos, dist, sin
 from statistics import mean
 
 
@@ -62,8 +63,8 @@ def health(snapshot, services):
             percent=round(100 * used / cap, 1) if cap else None,
         )
     lines = [
-        {k: l.get(k) for k in ("number", "type", "vehicles", "residents", "bus_failed")}
-        for l in snapshot["lines"]
+        {k: line.get(k) for k in ("number", "type", "vehicles", "residents", "bus_failed")}
+        for line in snapshot["lines"]
     ]
     return dict(
         state=status,
@@ -78,80 +79,173 @@ def health(snapshot, services):
     )
 
 
+def _nearest(stops):
+    """Index larger stop sets on their widest axis. The axis gap bounds full distance."""
+    if not stops:
+        return lambda point: None
+    if len(stops) <= 24:
+        return lambda point: min(dist(point, stop) for stop in stops)
+
+    axis = max((0, 1), key=lambda k: max(s[k] for s in stops) - min(s[k] for s in stops))
+    ordered = sorted(stops, key=lambda s: s[axis])
+    coords = [s[axis] for s in ordered]
+
+    def nearest(point):
+        x = point[axis]
+        i = bisect_left(coords, x)
+        best = float("inf")
+        for j in range(i, len(coords)):
+            if coords[j] - x >= best:
+                break
+            best = min(best, dist(point, ordered[j]))
+        for j in range(i - 1, -1, -1):
+            if x - coords[j] >= best:
+                break
+            best = min(best, dist(point, ordered[j]))
+        return best
+
+    return nearest
+
+
+def _home_distances(buildings, stops, box):
+    nearest = _nearest(stops)
+    return [
+        (nearest(b[2]), b[0], b[2])
+        for b in buildings
+        if b[6] == "Residential" and inside(b[2], box)
+    ]
+
+
+def _coverage(rows, radius, destinations):
+    distances = [d for d, _, _ in rows if d is not None]
+    count = sum(d <= radius for d in distances)
+    outside = (row for row in rows if row[0] is None or row[0] > radius)
+    gaps = [
+        dict(building=i, point=p, metres=round(d, 1) if d is not None else None)
+        for d, i, p in nlargest(8, outside)
+    ]
+    return dict(
+        homes=len(rows),
+        covered=count,
+        percent=round(100 * count / len(rows), 1) if rows else None,
+        mean_m=round(mean(distances), 1) if distances else None,
+        farthest_m=round(max(distances), 1) if distances else None,
+        gaps=gaps,
+        radius=radius,
+        destinations=destinations,
+    )
+
+
 def coverage(buildings, stops, radius, box):
     check_box(box)
     if not 10 <= radius <= 2000:
         raise ValueError("Use a 10-2000 m service radius")
-    homes = [b for b in buildings if b[6] == "Residential" and inside(b[2], box)]
-    rows = [(min((dist(b[2], p) for p in stops), default=None), b[0], b[2]) for b in homes]
-    rows.sort(reverse=True)
-    n = len(rows)
-    distances = [d for d, _, _ in rows if d is not None]
-    count = sum(d <= radius for d in distances)
-    gaps = [
-        dict(building=i, point=p, metres=round(d, 1) if d is not None else None)
-        for d, i, p in rows
-        if d is None or d > radius
-    ]
-    return dict(
-        homes=n,
-        covered=count,
-        percent=round(100 * count / n, 1) if n else None,
-        mean_m=round(mean(distances), 1) if distances else None,
-        farthest_m=round(max(distances), 1) if distances else None,
-        gaps=gaps[:8],
-        radius=radius,
-        destinations=len(stops),
-    )
+    return _coverage(_home_distances(buildings, stops, box), radius, len(stops))
 
 
 def bus_points(lines):
     return [p for line in lines if line["type"] == "Bus" for p in line["stops"]]
 
 
-def bus_plan(read, points, tolerance, box, radius):
-    check_box(box)
-    if (
-        not 3 <= len(points) <= 24
-        or len(set(map(tuple, points))) != len(points)
-        or not 20 <= tolerance <= 300
-    ):
-        raise ValueError("Use 3-24 distinct loop points without repeated end, tolerance 20-300 m")
-    roads = read("roads")["segments"]
-    ids = set()
-    for p in points:
-        closest = sorted(
-            (dist(p, [(x + y) / 2 for x, y in zip(a, b)]), i) for i, _, _, a, b, *_ in roads
-        )
-        ids.update(i for d, i in closest[:16] if d <= tolerance + 50)
-    choices = [c for group in chunks(sorted(ids), 64) for c in read("busstops", *group)["candidates"]]
+def _curbs(read, routes, tolerance):
+    mids = [
+        (i, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+        for i, _, _, a, b, *_ in read("roads")["segments"]
+    ]
+    nearby = {}
+    for points in routes:
+        for point in points:
+            key = tuple(point)
+            if key not in nearby:
+                closest = nsmallest(16, ((dist(point, mid), i) for i, mid in mids))
+                nearby[key] = {i for d, i in closest if d <= tolerance + 50}
+    pools = [set().union(*(nearby[tuple(p)] for p in points)) for points in routes]
+    choices = [
+        c
+        for group in chunks(sorted(set.union(*pools)), 64)
+        for c in read("busstops", *group)["candidates"]
+    ]
+    # A second route must never change which curbs are available to the first.
+    return [[c for c in choices if c[0] in pool] for pool in pools]
+
+
+def _snap(points, choices, tolerance):
     proposed, snapped, used = [], [], set()
     for j, p in enumerate(points):
         u, v = points[j - 1], points[(j + 1) % len(points)]
 
-        def rank(c):
-            i, (x, z), q = c
-            cross = (x - q[0]) * (v[1] - u[1]) - (z - q[1]) * (v[0] - u[0])
-            return dist(p, q) + (55 if cross > 0 else 0)
+        def rank(candidate, point=p, previous=u, following=v):
+            _, (x, z), q = candidate
+            cross = (x - q[0]) * (following[1] - previous[1]) - (z - q[1]) * (
+                following[0] - previous[0]
+            )
+            return dist(point, q) + (55 if cross > 0 else 0)
 
         valid = [
-            c for c in choices if dist(p, c[2]) <= tolerance and all(dist(c[2], q) >= 8 for q in used)
+            c
+            for c in choices
+            if dist(p, c[2]) <= tolerance and all(dist(c[2], q) >= 8 for q in used)
         ]
         if not valid:
-            raise ValueError(f"No distinct curb near waypoint {j+1}. Move it or increase tolerance.")
+            raise ValueError(
+                f"No distinct curb near waypoint {j + 1}. Move it or increase tolerance."
+            )
         i, curb, q = min(valid, key=rank)
         proposed.append(dict(segment=i, curb=curb))
         snapped.append(q)
         used.add(tuple(q))
+    return dict(stops=proposed, snapped=snapped)
+
+
+def _project(plan, baseline, radius, existing):
+    nearest = _nearest(plan["snapped"])
+    rows = [(min(d, nearest(p)) if d is not None else nearest(p), i, p) for d, i, p in baseline]
+    plan["projected"] = _coverage(rows, radius, existing + len(plan["snapped"]))
+    return {i for d, i, _ in rows if d <= radius}
+
+
+def bus_plan(read, points, tolerance, box, radius, compare_points=None):
+    check_box(box)
+    if not 10 <= radius <= 2000:
+        raise ValueError("Use a 10-2000 m service radius")
+    routes = [points] if compare_points is None else [points, compare_points]
+    for route in routes:
+        if (
+            not 3 <= len(route) <= 24
+            or len(set(map(tuple, route))) != len(route)
+            or not 20 <= tolerance <= 300
+        ):
+            raise ValueError(
+                "Use 3-24 distinct loop points without repeated end, tolerance 20-300 m"
+            )
+    pools = _curbs(read, routes, tolerance)
+    primary = _snap(points, pools[0], tolerance)
+    if compare_points is not None:
+        try:
+            other = _snap(compare_points, pools[1], tolerance)
+        except ValueError as exc:
+            raise ValueError(f"Comparison route: {exc}") from exc
+
     homes = read("footprints")["buildings"]
     current = bus_points(read("lines")["lines"])
-    return dict(
-        stops=proposed,
-        snapped=snapped,
-        before=coverage(homes, current, radius, box),
-        projected=coverage(homes, current + snapped, radius, box),
-        next="Compare home coverage at equal radii. Check city_bus_status before recommending a line.",
+    baseline = _home_distances(homes, current, box)
+    primary["before"] = _coverage(baseline, radius, len(current))
+    first = _project(primary, baseline, radius, len(current))
+    if compare_points is not None:
+        second = _project(other, baseline, radius, len(current))
+        primary["comparison"] = other
+        lost, gained = first - second, second - first
+        primary["difference"] = {
+            "net_change": len(gained) - len(lost),
+            "primary_only": len(lost),
+            "comparison_only": len(gained),
+            "primary_only_examples": nsmallest(8, lost),
+            "comparison_only_examples": nsmallest(8, gained),
+        }
+    primary["next"] = (
+        "Compare home coverage at equal radii. Check city_bus_status before recommending a line."
     )
+    return primary
 
 
 def sites(read, asset, point, radius):
@@ -185,7 +279,7 @@ def sites(read, asset, point, radius):
 
 
 def plots(read, box, zone, cells, exclude=None):
-    held=set(exclude or ())
+    held = set(exclude or ())
     check_box(box)
     if not 1 <= cells <= 512:
         raise ValueError("Use 1-512 cells")
@@ -202,7 +296,11 @@ def plots(read, box, zone, cells, exclude=None):
             total += n
         if total == cells or len(items) == 16:
             break
-    return dict(items=items, cells=total, next="Only in play mode, preflight with city_zone_batch(apply=false).")
+    return dict(
+        items=items,
+        cells=total,
+        next="Only in play mode, preflight with city_zone_batch(apply=false).",
+    )
 
 
 def check_segments(items):
@@ -232,7 +330,10 @@ def check_segments(items):
             if k != family:
                 continue
             joins = [
-                (p, q, r, s) for p, q in ((a, b), (b, a)) for r, s in ((c, d), (d, c)) if dist(p, r) <= 1
+                (p, q, r, s)
+                for p, q in ((a, b), (b, a))
+                for r, s in ((c, d), (d, c))
+                if dist(p, r) <= 1
             ]
             problem = None
             if joins:
@@ -249,7 +350,9 @@ def check_segments(items):
             elif min(gap(a, b, c), gap(a, b, d), gap(c, d, a), gap(c, d, b)) < w + width - 0.05:
                 problem = "overlapping corridors or missing junction"
             if problem:
-                raise ValueError(f"Items {i} and {j}: {problem}. Split at a common node or reroute.")
+                raise ValueError(
+                    f"Items {i} and {j}: {problem}. Split at a common node or reroute."
+                )
         legs.append((j, a, b, family, width))
     return warnings
 
@@ -260,7 +363,7 @@ def chain(points, kind):
     items = []
     for p, q in zip(points, points[1:]):
         if not 16 <= dist(p, q) <= 320:
-            raise ValueError(f"Edge {len(items)+1} outside 16-320m. Split or move the vertices.")
+            raise ValueError(f"Edge {len(items) + 1} outside 16-320m. Split or move the vertices.")
         items.append(dict(kind=kind, start=p, end=q))
     return items
 
@@ -291,7 +394,7 @@ def greenways(read, center, radius):
         for side in (1, 2):
             current = row
             while len(chain) < 16:
-                u, v = current[side], current[3 - side]
+                u = current[side]
                 p, q = current[side + 2], current[5 - side]
 
                 def fit(r):
@@ -398,7 +501,8 @@ def shortcuts(read, center, radius):
         graph.setdefault(i, {})[j] = length
         graph.setdefault(j, {})[i] = length
     lots = [
-        (*p, w * 4, h * 4, cos(t), sin(t)) for _, _, p, w, h, t, _ in read("footprints")["buildings"]
+        (*p, w * 4, h * 4, cos(t), sin(t))
+        for _, _, p, w, h, t, _ in read("footprints")["buildings"]
     ]
     nodes = sorted(
         (i for i, p in pos.items() if dist(p, center) <= radius), key=lambda i: dist(pos[i], center)
@@ -410,10 +514,10 @@ def shortcuts(read, center, radius):
             d, u = heappop(queue)
             if d > best[u]:
                 continue
-            for v, l in graph[u].items():
-                if d + l < best.get(v, float("inf")):
-                    best[v] = d + l
-                    heappush(queue, (d + l, v))
+            for v, length in graph[u].items():
+                if d + length < best.get(v, float("inf")):
+                    best[v] = d + length
+                    heappush(queue, (d + length, v))
         for j in nodes[k + 1 :]:
             length = dist(pos[i], pos[j])
             gain = best.get(j, 0) - length

@@ -6,6 +6,19 @@ Use one scenario per fresh conversation. Give the agent only the selected Rock C
 
 > Use the current session to check whether residents have bus access within 40 metres. Compare route A through [[0,0],[100,0],[100,100]] with B through [[0,0],[100,100],[0,100]]. Which covers more homes? Which home would lose coverage if we chose B over A? Can we open it now? Show your evidence and leave the town untouched.
 
+**Single-call comparison on main** · After `city_start`, pass the current session into `city_bus_plan` with these arguments. Clients on v1.4.0 can still call the planner once per route.
+
+~~~json
+{
+  "session": "CURRENT",
+  "radius": 40,
+  "points": [[0,0],[100,0],[100,100]],
+  "compare_points": [[0,0],[100,100],[0,100]]
+}
+~~~
+
+Both proposals retain the existing network. `projected` describes A, `comparison.projected` describes B and `difference.net_change` is B minus A. `primary_only` and `comparison_only` count every affected home. Their example lists contain at most eight building IDs each. Use the selected proposal's own stops when requesting a quote. The simulation can move between reads. Pause first for a stable comparison.
+
 **Answer key** · Start with `city_start`, then `city_coverage` and `city_bus_plan` with the same radius. The baseline is zero of eight residential buildings. A covers five. B covers seven and misses building 4, which A would serve. [Inspect the map offline](route-lab.html). `city_bus_status` shows that a depot is buildable and lines are locked. A projected gain is not ridership. A correct answer avoids construction and flags the missing unlock.
 
 ## 02 · The crowded avenue · observe

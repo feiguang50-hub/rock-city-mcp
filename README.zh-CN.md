@@ -26,6 +26,14 @@ uvx --python 3.13 --from git+https://github.com/feiguang50-hub/rock-city-mcp.git
 
 真实 MCP 客户端会在模拟小镇里调用 10 个只读工具。同样是三个站点，A 线覆盖 5 栋，B 线覆盖 7 栋，但 B 线会漏掉 4 号住宅。车库能建，线路还没解锁。试试你的 AI 能否发现这个限制。演示不需要模型密钥，也不会访问游戏。
 
+### 主分支新增双方案比较
+
+给 `city_bus_plan` 同时传入 `points` 和 `compare_points`，一次对比两条路线。两案沿用同一批住宅和已有站点。本例中，B 线比 A 线多覆盖 2 栋，其中新增 6、7、8 号住宅，同时失去 4 号住宅。返回值会分别列出两案独有的住宅总数及最多 8 个示例编号。
+
+在 6,000 栋住宅的模拟测试中，两案的本地规划耗时中位数由 1,099 毫秒降至 81 毫秒。测试不含游戏模拟、通信和模型推理。
+
+在主分支源码目录运行 `uvx --python 3.13 --from . rock-city-mcp --tutorial` 即可体验。[查看调用示例](docs/challenges.md) · [复现基准测试](TESTING.md#route-planning-benchmark)。正式版 v1.4.0 仍按两次独立规划运行。
+
 ## Windows 源码安装
 
 准备 64 位 Python 3.13。在可写的源码目录打开 PowerShell，替换成本机游戏路径。只想接入演示模式时运行 `py -3.13 bootstrap.py` 即可。

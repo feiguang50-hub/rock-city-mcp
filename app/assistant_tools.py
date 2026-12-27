@@ -51,11 +51,16 @@ def city_coverage(
 
 
 def city_bus_plan(
-    session: str, points: list[Point], box: Box | None = None, radius: int = 250, tolerance: int = 160
+    session: str,
+    points: list[Point],
+    box: Box | None = None,
+    radius: int = 250,
+    tolerance: int = 160,
+    compare_points: list[Point] | None = None,
 ) -> dict:
-    """Snap 3-24 ordered loop waypoints to nearby free curbs. Omit closing point. Compare projected straight-line coverage on the same homes in optional [minX,minZ,maxX,maxZ]. No ticket or construction."""
+    """Snap 3-24 distinct loop points to free curbs. Omit closing point. Optionally compare_points for a second proposal on the same homes and existing stops. Difference counts use straight-line coverage, net is second minus first, examples show up to 8 building IDs per side. No construction."""
     try:
-        return planning.bus_plan(reader(session), points, tolerance, box, radius)
+        return planning.bus_plan(reader(session), points, tolerance, box, radius, compare_points)
     except RuntimeError as exc:
         if "Bus unavailable" not in str(exc):
             raise

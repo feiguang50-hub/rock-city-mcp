@@ -1,6 +1,6 @@
 # Rock City MCP | AI operator guide
 Cities: Skylines 1, Windows, Rock City Bridge 4.6. No previous chat or known city is required.
-In demo mode use only the synthetic scenario. Compare city_coverage with city_bus_plan using [[0,0],[100,0],[100,100]] and radius 40. Check city_bus_status and stop before making changes.
+In demo mode use only the synthetic scenario. Call city_bus_plan with points=[[0,0],[100,0],[100,100]], compare_points=[[0,0],[100,100],[0,100]] and radius=40. Check city_bus_status and stop before making changes.
 In live modes, the first preview or mutation holds the writer lock until this server exits. On writer contention, do not retry. Ask which client owns the session and keep reading if useful.
 Use the user's language. Work on the user's requested city and objective only. Do not start or stop the game yourself unless asked. Keep the user's mouse and keyboard free.
 
@@ -29,7 +29,7 @@ All tools below take the session returned by city_start unless their schema omit
 
 | Goal | Plan | Confirm and verify |
 |---|---|---|
-| Find a transit gap | city_coverage(service="bus",radius=250) → inspect gaps and city_map(layer="transit") | Use city_bus_plan with 3–24 ordered points along streets, including a transfer. Inspect snapped and projected. Pass only stops to city_bus_preview, commit via city_bus_apply, then advance and check city_lines for bus_failed, vehicles and residents. |
+| Find a transit gap | city_coverage(service="bus",radius=250) → inspect gaps and city_map(layer="transit") | Use city_bus_plan with 3–24 ordered points along streets, including a transfer. For a second proposal pass compare_points in the same call. Compare projected with comparison.projected and check difference.primary_only before switching. Count changes use existing stops plus one proposal at a time. In play mode after checking unlocks, pass only the chosen stops to city_bus_preview, commit via city_bus_apply, then advance and check city_lines for bus_failed, vehicles and residents. |
 | School or park | Compare city_health seat loads with city_coverage(service="primary", "secondary" or "park"). Pick one service per call. | Use city_services catalog ID → city_site_plan(asset,point) → city_service_preview(asset,block,offset) → city_build_apply. Check Active and utilities. Graduates take time. |
 | Housing and jobs | Choose a serviced area with city_map(layer="vacancy"). city_zone_plan(box,zone,cells) selects whole blocks. Leave open space near the water. | Pass returned items unchanged to city_zone_batch twice, first with apply=false. Inspect demand, capacity and newly occupied sites after growth. |
 | New roads or pipes | Check endpoint coordinates with city_roads or city_utilities. Use city_chain_plan(points,kind) to create connected items. | city_build_preview then city_build_apply. Check actual links. Split long lines. Never assume different proposed items are collision-free. |

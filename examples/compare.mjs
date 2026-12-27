@@ -30,10 +30,20 @@ try {
   const query = {session, radius:40};
   const before = await call('city_coverage', query);
   const routes = [];
-  for (const points of [[[0,0],[100,0],[100,100]], [[0,0],[100,100],[0,100]]]) {
+  const loops = [[[0,0],[100,0],[100,100]], [[0,0],[100,100],[0,100]]];
+  const pair = await call('city_bus_plan', {...query, points:loops[0], compare_points:loops[1]});
+  assert.deepEqual(pair.before, before);
+  assert.equal(pair.difference.net_change, 2);
+  assert.deepEqual(pair.difference.primary_only_examples, [4]);
+  assert.deepEqual(pair.difference.comparison_only_examples, [6,7,8]);
+  for (const [index, points] of loops.entries()) {
     const plan = await call('city_bus_plan', {...query, points});
     assert.deepEqual(plan.before, before);
     assert.equal(plan.stops.length, 3);
+    const paired = index === 0 ? pair : pair.comparison;
+    assert.deepEqual(plan.stops, paired.stops);
+    assert.deepEqual(plan.projected, paired.projected);
+    assert.deepEqual(plan.snapped, paired.snapped);
     routes.push({stops:plan.snapped, homes:plan.projected.covered,
       misses:plan.projected.gaps.map(g => g.building).sort((a,b) => a-b)});
   }

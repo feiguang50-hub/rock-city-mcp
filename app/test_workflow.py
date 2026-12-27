@@ -73,6 +73,11 @@ async def test(paths):
                 assert (await call("coverage"))["covered"] == 0
                 plan = await call("bus_plan", points=points, radius=40)
                 assert plan["projected"]["covered"] == 5 and len(plan["stops"]) == 3
+                paired = await call(
+                    "bus_plan", points=points, compare_points=[[0,0],[100,100],[0,100]], radius=40
+                )
+                assert paired["projected"] == plan["projected"]
+                assert paired["difference"]["primary_only_examples"] == [4]
                 status = await call("bus_status", point=[0, 0])
                 assert (
                     not status["lines_unlocked"]

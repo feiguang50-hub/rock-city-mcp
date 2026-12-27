@@ -1,8 +1,9 @@
 """Offline planner invariants and upgrade interruption tests."""
 
 import unittest
-from unittest.mock import patch
 from math import pi
+from unittest.mock import patch
+
 import horizon
 import metro
 import planning as p
@@ -27,7 +28,9 @@ class Plans(unittest.TestCase):
         self.assertEqual(first["limits"]["primary"]["add_capacity"], 140)
         later = dict(state, frame=15, power_raw=[60, 100])
         self.assertEqual(
-            horizon.project(later, svc, 2000, 20, first["baseline"])["limits"]["power"]["add_capacity"],
+            horizon.project(later, svc, 2000, 20, first["baseline"])["limits"]["power"][
+                "add_capacity"
+            ],
             100,
         )
         second = horizon.project(later, svc, 2000, 20, first["baseline"])
@@ -86,7 +89,9 @@ class Plans(unittest.TestCase):
                 return dict(segments=[[5, 6, 7, [0, 780], [0, 876], 10, 96]])
             if cmd == "landscape":
                 self.assertLessEqual(len(args), 64)
-                return dict(points=[[[x, z], 110, 0, z < 960] for x, z in zip(args[::2], args[1::2])])
+                return dict(
+                    points=[[[x, z], 110, 0, z < 960] for x, z in zip(args[::2], args[1::2])]
+                )
             return {"buildings": [], "facilities": [], "lines": []}
 
         result = metro.expansion(read)
@@ -114,7 +119,9 @@ class Plans(unittest.TestCase):
             if cmd == "blocks":
                 return dict(blocks=[[1, 2, [24, 16], 8, "00"], [3, 2, [28, 16], 8, "01"]])
             return dict(
-                points=[[[x, z], 0, True, True, True, True, 0] for x, z in zip(args[::2], args[1::2])]
+                points=[
+                    [[x, z], 0, True, True, True, True, 0] for x, z in zip(args[::2], args[1::2])
+                ]
             )
 
         result = p.plots(read, [0, 0, 100, 100], "office", 12, [1])
@@ -126,7 +133,10 @@ class Plans(unittest.TestCase):
         self.assertEqual(horizon.exits(read, roads, [], read("blocks")["blocks"]), [])
 
     def test_bounds(self):
-        homes = [[1, "A", [0, 0], 1, 1, 0, "Residential"], [2, "A", [12, 5], 1, 1, 0, "Residential"]]
+        homes = [
+            [1, "A", [0, 0], 1, 1, 0, "Residential"],
+            [2, "A", [12, 5], 1, 1, 0, "Residential"],
+        ]
         self.assertEqual(p.coverage(homes, [], 10, None)["percent"], 0)
         self.assertIsNone(p.coverage([], [], 10, None)["percent"])
         self.assertEqual(p.coverage(homes, [[10, 0]], 10, [-5, -5, 5, 5])["covered"], 1)
@@ -139,11 +149,99 @@ class Plans(unittest.TestCase):
         def read(cmd, *coords):
             calls.append(len(coords))
             return dict(
-                points=[[[x, 0], 2, True, True, True, True, int(float(x) == 2)] for x in coords[::2]]
+                points=[
+                    [[x, 0], 2, True, True, True, True, int(float(x) == 2)] for x in coords[::2]
+                ]
             )
 
         self.assertEqual(len(list(p.survey(read, [[[i, 0]] for i in range(35)], 0))), 34)
         self.assertEqual(calls, [64, 6])
+
+    def test_nearest_matches_exhaustive_scan(self):
+        from math import dist
+        from random import Random
+
+        rng = Random(203)
+        for count in (0, 1, 24, 25, 77, 250):
+            for scale in ((1, 1), (0, 1), (1, 0), (0, 0)):
+                stops = [[rng.randint(-100, 100) * k for k in scale] for _ in range(count)]
+                closest = p._nearest(stops)
+                for point in [
+                    [0, 0],
+                    *stops[:5],
+                    *[[rng.uniform(-400, 400) for _ in scale] for _ in range(30)],
+                ]:
+                    self.assertEqual(
+                        closest(point), min((dist(point, s) for s in stops), default=None)
+                    )
+
+    def test_bus_plan_cohort_and_read_count(self):
+        from collections import Counter
+
+        from demo_city import DemoCity, alternate, points
+
+        town = DemoCity()
+        calls = Counter()
+
+        def read(cmd, *args):
+            calls[cmd] += 1
+            return town.reply(cmd, *map(str, args))
+
+        plan = p.bus_plan(read, points, 160, None, 40, alternate)
+        self.assertEqual(calls, {"roads": 1, "footprints": 1, "lines": 1, "busstops": 1})
+        self.assertEqual(plan["difference"]["primary_only_examples"], [4])
+        self.assertEqual(plan["difference"]["comparison_only_examples"], [6, 7, 8])
+        for route, result in ((points, plan), (alternate, plan["comparison"])):
+            single = p.bus_plan(read, route, 160, None, 40)
+            self.assertNotIn("comparison", single)
+            for key in ("projected", "snapped", "stops"):
+                self.assertEqual(single[key], result[key])
+        # Already served by a different line. Neither plan loses this home.
+        town.lines = [{"type": "Bus", "stops": [[122, 5]]}]
+        new = p.bus_plan(read, points, 160, None, 40, alternate)
+        self.assertEqual(new["difference"]["primary_only"], 0)
+        self.assertEqual(new["difference"]["net_change"], 3)
+        # No buildings in the selected area.
+        empty = p.bus_plan(read, points, 160, [500, 500, 700, 700], 40, alternate)
+        self.assertEqual(empty["difference"]["net_change"], 0)
+        self.assertIsNone(empty["comparison"]["projected"]["percent"])
+
+    def test_differences_not_capped_by_sample_size(self):
+        from demo_city import DemoCity, alternate, points
+
+        town = DemoCity()
+        town.homes = [[i, "Home", [0, 110], 1, 1, 0, "Residential"] for i in range(1, 20)]
+
+        def read(cmd, *args):
+            return town.reply(cmd, *map(str, args))
+
+        result = p.bus_plan(read, points, 160, None, 10, alternate)
+        delta = result["difference"]
+        self.assertEqual(delta["comparison_only"], 19)
+        self.assertEqual(delta["net_change"], 19)
+        self.assertEqual(delta["comparison_only_examples"], list(range(1, 9)))
+        self.assertEqual(result["comparison"]["projected"]["percent"], 100)
+
+    def test_bad_pair_rejected_before_reads(self):
+        route = [[0, 0], [100, 0], [100, 100]]
+        for radius, other in ((9, route), (2001, route), (100, []), (100, route + route)):
+            with self.assertRaises(ValueError):
+                p.bus_plan(self.fail, route, 55, None, radius, other)
+
+    def test_separate_curb_pools(self):
+        # Adjacent streets can occur near the other route but miss the first route's
+        # 16-segment shortlist. Sharing IPC must never change a standalone selection.
+        roads = [[i, 1, 2, [i, 0], [i, 0]] for i in range(1, 51)]
+
+        def read(cmd, *ids):
+            if cmd == "roads":
+                return {"segments": roads}
+            return {"candidates": [[i, [i, 0], [i, 0]] for i in ids]}
+
+        a, b = [[0, 0], [2, 0], [3, 0]], [[50, 0], [49, 0], [48, 0]]
+        both = p._curbs(read, [a, b], 100)
+        self.assertEqual(both[0], p._curbs(read, [a], 100)[0])
+        self.assertEqual(both[1], p._curbs(read, [b], 100)[0])
 
     def test_route(self):
         points = [(0, 0), (100, 0), (0, 100)]
@@ -202,7 +300,7 @@ class Batch(unittest.TestCase):
             to="Trees",
             cost_cents=10,
             refund_cents=0,
-            **{"from": "Basic Road"}
+            **{"from": "Basic Road"},
         )
 
     def apply(self, sid, ticket, i, action, budget):
@@ -243,7 +341,9 @@ class Batch(unittest.TestCase):
         self.timeout = True
         t = self.quote()
         r = self.b.commit("s", t, 30)
-        self.assertEqual((self.edits, r["confirmed_spent_cents"], r["uncertain"]), ([1, 2], 10, True))
+        self.assertEqual(
+            (self.edits, r["confirmed_spent_cents"], r["uncertain"]), ([1, 2], 10, True)
+        )
         self.assertRaises(ValueError, self.b.commit, "s", t, 30)
 
 

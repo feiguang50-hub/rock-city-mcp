@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import tomllib
 
 from configure import base, config
@@ -80,8 +81,18 @@ async def check_server(mode, params):
                 "city_road_preview",
             } <= tools.keys()
         guide = await client.read_resource("rockcity://guide")
-        assert "city_watch" in guide.contents[0].text
-        assert (await client.get_prompt("play_city", {"goal": "Inspect only"})).messages
+        prompt = await client.get_prompt("play_city", {"goal": "Inspect only"})
+        assert prompt.messages
+        if mode == "observe":
+            for text in (
+                info.instructions,
+                guide.contents[0].text,
+                prompt.messages[0].content.text,
+            ):
+                assert "compare_points" in text
+                assert set(re.findall(r"\bcity_[a-z_]+", text)) <= tools.keys()
+        else:
+            assert "city_watch" in guide.contents[0].text
         resp = await client.call_tool("city_start", {})
         assert not resp.isError, resp
         result = json.loads(resp.content[0].text)
@@ -116,9 +127,21 @@ async def check_demo(client, tools, verbose=False):
     assert (await call("health"))["loads"]["water_raw"]["percent"] is None
     current = await call("coverage", radius=40)
     assert current["covered"] == 0
-    plan = await call("bus_plan", points=[[0, 0], [100, 0], [100, 100]], radius=40)
-    other = await call("bus_plan", points=[[0, 0], [100, 100], [0, 100]], radius=40)
-    assert current == plan["before"] == other["before"]
+    plan = await call(
+        "bus_plan",
+        points=[[0, 0], [100, 0], [100, 100]],
+        compare_points=[[0, 0], [100, 100], [0, 100]],
+        radius=40,
+    )
+    other = plan["comparison"]
+    assert current == plan["before"]
+    assert plan["difference"] == {
+        "net_change": 2,
+        "primary_only": 1,
+        "comparison_only": 3,
+        "primary_only_examples": [4],
+        "comparison_only_examples": [6, 7, 8],
+    }
     assert plan["projected"]["covered"] == 5 and other["projected"]["covered"] == 7
     assert [g["building"] for g in other["projected"]["gaps"]] == [4]
     status = await call("bus_status", point=[0, 0])
@@ -134,9 +157,13 @@ async def check_demo(client, tools, verbose=False):
             f"{plan['projected']['covered']}/8 on A, {other['projected']['covered']}/8 on B"
         )
         print(f"  Stops per route          {len(plan['stops'])}")
+        print(f"  Only A reaches           {plan['difference']['primary_only_examples']}")
+        print(f"  Only B reaches           {plan['difference']['comparison_only_examples']}")
         print(f"  Depot buildable          {status['depot_buildable']}")
         print(f"  Bus lines unlocked       {status['lines_unlocked']}")
-        print("\nRoute B covers more homes but misses building 4. Recheck the line milestone before spending.")
+        print(
+            "\nRoute B covers more homes but misses building 4. Recheck the line milestone before spending."
+        )
     print("demo | 10 tools OK | bus coverage 0 -> 5 or 7 homes projected | lines locked")
     return start
 

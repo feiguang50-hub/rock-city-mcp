@@ -38,6 +38,14 @@ Sandbox | 24 residents
 
 Route B reaches two more homes overall but misses building 4. The city can build a depot, but it cannot open the line yet. A good agent should explain why it would wait. The [JavaScript client](examples/compare.mjs) independently checks the Python planner's results against the map. To explore interactively, use the demo configuration below and try [the three-stop challenge](docs/challenges.md).
 
+### Compare two routes in one call on main
+
+Which homes would **lose** service if you chose the route with higher coverage? Pass `compare_points` to `city_bus_plan` to test both proposals on the same homes and existing stops. For the example above, B adds homes 6, 7 and 8 but misses home 4. One number alone hides that trade-off.
+
+On a synthetic district of 6,000 homes, the two proposals took 81 ms to evaluate together, down from 1,099 ms in two separate v1.4.0 calls. These are local planner timings. [Try the paired request](docs/challenges.md) · [Reproduce the benchmark](TESTING.md#route-planning-benchmark)
+
+Run `uvx --python 3.13 --from . rock-city-mcp --tutorial` inside a checkout of main to try this development feature. The tagged v1.4.0 tour runs two separate proposals.
+
 ## Connect your own city
 
 Live play requires Windows x64, 64-bit Python 3.13, a local installation of the original Cities: Skylines, the Windows .NET Framework compiler and an MCP client with local stdio support. Use PowerShell in a writable checkout. Substitute your game folder.
