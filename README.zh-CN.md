@@ -66,6 +66,8 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 
 暂停后可以用 `city_bus_plan(metric="street", points=..., compare_points=...)` 对比两条新线的绕行和换乘。用 `city_bus_status(line=[1,2])` 查看现有线路的派车、乘客均值和独有覆盖。传入单个线路号可以逐站看绕行。一次[五站短环线试运营](docs/field-report.md#a-short-school-loop)让 41 栋住宅进入 250 米范围，居民乘客均值从第三轮的 2 升到第六轮的 8，仍低于其余五条线路。
 
+查两条路为什么没接上时，暂停后用 `city_shortcuts(center=[x,z], radius=240, waste=true)`。工具会标出直连时挡路的建筑，并尝试沿两条尽头路的方向转弯。看地形采样、跨越的电线和预计缩短收运距离的建筑数。施工后用 `city_chain_plan(points=原折点, kind="trees", inspect=true)` 顺着节点逐段核对。一次[东侧工业区实测](docs/field-report.md#joining-two-dead-ends)里，两笔施工回执对应五段林荫路。
+
 主分支的 Bridge 4.7 增加实验性车辆采样。先看 `city_start` 的 `vehicle_motion`。开启时，`city_watch(wait=true, seconds=24, report="plan")` 会分别记录公交停站、其他车辆近乎静止及两者同时出现的次数。4.6 仍可用道路密度和站位比较。
 
 ## 道路与市政功能
@@ -131,7 +133,7 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 | 学校等设施选址 | city_site_plan | 输入本局已解锁的资产编号和目标位置，候选地已检查水电、排污、用地和水污染，再单独报价 |
 | 片区划分 | city_zone_plan | 从矩形区域选出具备基础服务的街区，返回的 items 交给 city_zone_batch 预检 |
 | 连续道路和管网 | city_chain_plan | 输入 2 至 17 个折点，得到 city_build_preview 所需的 items |
-| 交通诊断和分流 | city_corridors、city_shortcuts | 按节点归并高密度路段，寻找缩短绕行的连接线。无向估算未验证地形、转向和产权 |
+| 交通诊断和分流 | city_corridors、city_shortcuts | 暂停后检查绕行、建筑冲突、电线和地形采样。单行限制和实际通行需另查 |
 | 道路批量升级 | city_road_batch_preview、city_road_batch_apply | 一次最多 16 段同一目标类型，先存档再报价，120 秒内提交。逐段核价，失败时保留已完成部分，禁止直接重试 |
 
 ### 推荐给新 AI 的第一条指令

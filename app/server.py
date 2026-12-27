@@ -116,7 +116,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.5.0.dev5",
+        package="1.5.0.dev6",
         bridge="4.7",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),

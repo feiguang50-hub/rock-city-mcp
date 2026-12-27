@@ -10,6 +10,8 @@ Start in **observe** on an existing city. Back up your save before enabling edit
 
 On main, `city_dispatch` shows each landfill separately. To check whether a warning stays on the same building, use `city_watch(wait=true, report="waste", seconds=20)` in play or focus mode. [Two factories reported problems](docs/field-report.md#tracking-garbage-warnings) during one test even though the first and last checks were clear.
 
+In the [industrial district test](docs/field-report.md#joining-two-dead-ends), two dead ends were 2,044 m apart by street. A 320 m tree-lined connection joined them without removing any buildings. On main, try `city_shortcuts` while paused. Use `city_chain_plan` with `inspect=true` to check each segment after construction.
+
 ## Connect your own city
 
 Live play requires Windows x64, 64-bit Python 3.13, a local installation of the original Cities: Skylines, the Windows .NET Framework compiler and an MCP client with local stdio support. Use PowerShell in a writable checkout. Substitute your game folder.

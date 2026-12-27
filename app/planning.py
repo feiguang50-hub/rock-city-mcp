@@ -2,8 +2,8 @@
 
 from bisect import bisect_left
 from collections import Counter
-from heapq import heappop, heappush, nlargest, nsmallest
-from math import cos, dist, inf, sin
+from heapq import nlargest, nsmallest
+from math import ceil, cos, dist, inf, sin
 from statistics import mean
 
 
@@ -408,16 +408,22 @@ def plots(read, box, zone, cells, exclude=None):
     )
 
 
+def cross(a, b, p):
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
+def gap(a, b, p):
+    x, z = b[0] - a[0], b[1] - a[1]
+    t = max(0, min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * z) / (x * x + z * z)))
+    return dist(p, (a[0] + t * x, a[1] + t * z))
+
+
+def _intersects(a, b, c, d):
+    return cross(a, b, c) * cross(a, b, d) < 0 and cross(c, d, a) * cross(c, d, b) < 0
+
+
 def check_segments(items):
     """Reject overlapping straight legs within a proposed batch before requesting a ticket."""
-
-    def cross(a, b, p):
-        return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
-
-    def gap(a, b, p):
-        x, z = b[0] - a[0], b[1] - a[1]
-        t = max(0, min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * z) / (x * x + z * z)))
-        return dist(p, (a[0] + t * x, a[1] + t * z))
 
     legs = []
     warnings = []
@@ -450,7 +456,7 @@ def check_segments(items):
                     problem = "duplicate or backtracking"
                 elif dot > 0.866:
                     warnings.append(f"Items {i} and {j}: acute junction. Check spacing.")
-            elif cross(a, b, c) * cross(a, b, d) < 0 and cross(c, d, a) * cross(c, d, b) < 0:
+            elif _intersects(a, b, c, d):
                 problem = "crossing without a shared endpoint"
             elif min(gap(a, b, c), gap(a, b, d), gap(c, d, a), gap(c, d, b)) < w + width - 0.05:
                 problem = "overlapping corridors or missing junction"
@@ -577,12 +583,18 @@ def corridors(read, box, threshold):
 
 
 def clear(a, b, lots):
+    return _blocker(a, b, lots) is None
+
+
+def _blocker(a, b, lots, cap_start=False, cap_end=False):
     # Separating axes for an 8m half-width street and oriented building rectangles.
     length = dist(a, b)
     ux, uz = (b[0] - a[0]) / length, (b[1] - a[1]) / length
-    half = length / 2  # both ends are existing nodes
-    x, z = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
-    for X, Z, w, h, c, s in lots:
+    half = length / 2 + 4 * (cap_start + cap_end)
+    offset = 4 * (cap_end - cap_start)
+    x, z = (a[0] + b[0]) / 2 + offset * ux, (a[1] + b[1]) / 2 + offset * uz
+    for lot in lots:
+        X, Z, w, h, c, s = lot[:6]
         i, j = X - x, Z - z
         if abs(i) > half + w + h + 8 or abs(j) > half + w + h + 8:
             continue
@@ -593,49 +605,243 @@ def clear(a, b, lots):
             and abs(i * c + j * s) < w + m * half + n * 8
             and abs(i * s - j * c) < h + n * half + m * 8
         ):
-            return False
-    return True
+            return lot
+    return None
 
 
-def shortcuts(read, center, radius):
+def _corner(a, b, u, v):
+    """Meet two dead ends by extending each outgoing heading to a single bend."""
+    cross = u[0] * v[1] - u[1] * v[0]
+    if abs(cross) < 0.1:
+        return None
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    t = (dx * v[1] - dz * v[0]) / cross
+    s = (dx * u[1] - dz * u[0]) / cross
+    if t <= 0 or s <= 0:
+        return None
+    m = [round(a[k] + t * u[k], 1) for k in (0, 1)]
+    lengths = dist(a, m), dist(b, m)
+    # Leave room at the new junction. Reject turns tighter than a right angle.
+    if min(lengths) < 24 or sum(lengths) > 320 or sum(x * x for x in lengths) > dist(a, b) ** 2 + 0.01:
+        return None
+    return m
+
+
+def _waste_reach(network, sites, buildings, proposals, links):
+    """For a single new link, a shortest path can use it at most once."""
+    active = [s for s in sites if s["active"] and not s["emptying"] and s["stored"] < s["capacity"]]
+    targets = [network.attach(s["xz"]) for s in active]
+    nearest = network.distances(targets)
+    zones = {"Residential", "Commercial", "Industrial", "Office"}
+    points = [(b[6], network.attach(b[2])) for b in buildings if b[6] in zones]
+    served = [(use, link, nearest(link)) for use, link in points if link is not None]
+    for proposal in proposals:
+        i, j = proposal["nodes"]
+        a, b = links[i], links[j]
+        from_a, from_b = network.distances([a]), network.distances([b])
+        first, last = nearest(a), nearest(b)
+        length = sum(dist(item["start"], item["end"]) for item in proposal["items"])
+        gains = []
+        for use, link, current in served:
+            improved = length + min(from_a(link) + last, from_b(link) + first)
+            if current < inf and current - improved >= 1:
+                gains.append((use, current - improved))
+        proposal["waste"] = dict(
+            closer=len(gains), by_zone=dict(Counter(use for use, _ in gains)),
+            at_least_250m=sum(gain >= 250 for _, gain in gains),
+        )
+    return dict(
+        facilities=len(active) - targets.count(None), unattached_facilities=targets.count(None),
+        buildings=len(points), unattached_buildings=len(points) - len(served),
+        unreachable=sum(d == inf for _, _, d in served),
+        method="At least 1 m closer to an active non-full site accepting waste. Fixed street "
+        "attachments, each proposal separately. Does not predict truck assignments or pickups.",
+    )
+
+
+def inspect_chain(read, items):
+    """Find an unambiguous sequence of straight, node-connected pieces on each leg."""
+    from atlas import path
+
+    frame = street_frame(read, "street")
+    kind = items[0]["kind"]
+    expected = {
+        "road": "Basic Road", "trees": "Basic Road Decoration Trees", "avenue": "Medium Road",
+        "ramp": "HighwayRamp", "oneway": "Oneway Road", "pipe": "Water Pipe", "power": "Power Line",
+    }[kind]
+    utilities = read("utilities")["links"]
+    if kind in ("pipe", "power"):
+        rows = [[key, i, j, p, q] for key, name, i, j, p, q, *_ in utilities if name == expected]
+    else:
+        rows = read("roads")["segments"]
+    details = {}
+    node = None
+    segments, vertices = [], []
+    for ordinal, item in enumerate(items, 1):
+        a, b = item["start"], item["end"]
+        candidates = [r for r in rows if gap(a, b, r[3]) <= 1 and gap(a, b, r[4]) <= 1]
+        if kind not in ("pipe", "power"):
+            for batch in chunks(candidates, 64):
+                for info in read("roadinfo", *(r[0] for r in batch))["roads"]:
+                    details[info[0]] = info
+            candidates = [
+                r for r in candidates if r[0] in details and details[r[0]][1] == expected
+                and all(gap(a, b, p) <= 1 for p in path({"details": details}, r))
+            ]
+        current = a
+        while dist(current, b) > 1:
+            matches = [
+                (key, start, end, q)
+                for key, i, j, u, v, *_ in candidates
+                for start, end, p, q in ((i, j, u, v), (j, i, v, u))
+                if (node is None or start == node) and dist(current, p) <= 1
+                and dist(q, b) < dist(current, b) and key not in segments
+            ]
+            if len(matches) != 1:
+                verify_frame(read, frame)
+                return dict(
+                    frame=frame, connected=False, segments=segments, stopped_at=current,
+                    leg=ordinal, matches=len(matches),
+                    next="Missing or ambiguous continuation. Inspect existing pieces before editing.",
+                )
+            key, start, node, current = matches[0]
+            if not vertices:
+                vertices.append(start)
+            vertices.append(node)
+            segments.append(key)
+    verify_frame(read, frame)
+    return dict(
+        frame=frame, connected=True, asset=expected, segments=segments, nodes=vertices,
+        power_crossings=_wires(items, utilities),
+        method="Physical links within 1 m. Does not verify direction, operation or vehicle paths.",
+    )
+
+
+def _wires(items, utilities):
+    return sorted({
+        r[0] for r in utilities if r[1] == "Power Line"
+        and any(_intersects(item["start"], item["end"], r[4], r[5]) for item in items)
+    })
+
+
+def _survey_links(read, proposals):
+    from metro import land
+
+    utilities = read("utilities")["links"]
+    traces = []
+    for proposal in proposals:
+        points = [proposal["items"][0]["start"]]
+        for item in proposal["items"]:
+            a, b = item["start"], item["end"]
+            n = ceil(dist(a, b) / 16)
+            points.extend([[x + (y - x) * k / n for x, y in zip(a, b)] for k in range(1, n + 1)])
+        traces.append(points)
+        proposal["power_crossings"] = _wires(proposal["items"], utilities)
+    survey = iter(land(read, [p for trace in traces for p in trace]))
+    for proposal, trace in zip(proposals, traces):
+        samples = [next(survey) for _ in trace]
+        grade = max(
+            abs(b[1] - a[1]) / dist(a[0], b[0]) for a, b in zip(samples, samples[1:])
+        )
+        proposal["terrain"] = dict(
+            samples=len(samples), max_grade_pct=round(grade * 100, 1),
+            wet=sum(s[2] > 0 for s in samples), unowned=sum(not s[3] for s in samples),
+        )
+
+
+def shortcuts(read, center, radius, waste=False):
+    from access import Link
+    from atlas import path
+
     if not 80 <= radius <= 800:
         raise ValueError("Use 80-800 m")
-    graph, pos = {}, {}
-    for _, i, j, p, q, _, length in read("roads")["segments"]:
-        pos[i], pos[j] = p, q
-        graph.setdefault(i, {})[j] = length
-        graph.setdefault(j, {})[i] = length
+    frame = street_frame(read, "street")
+    roads = read("roads")["segments"]
+    network, details = street_network(read, roads)
+    buildings = read("footprints")["buildings"]
+    sites = read("waste")["sites"] if waste else []
+    pos, links, headings = {}, {}, {}
+    corridors = []
+    for row in roads:
+        key, i, j, a, b = row[:5]
+        if key in network.ends:
+            pos[i], pos[j] = a, b
+            links[i] = Link(key, 0, 0)
+            links[j] = Link(key, network.ends[key][2], 0)
+            for node, direction in zip((i, j), details[key][3:5]):
+                headings[node] = [-x for x in direction]
+        if dist(center, a) > radius + dist(a, b) + 180:
+            continue
+        line = path({"details": details}, row)
+        corridors.extend((i, j, p, q) for p, q in zip(line, line[1:]) if p != q)
+
+    # Retain building IDs for diagnosis. A new bend has free end caps on both
+    # quoted legs, unlike endpoints already occupied by existing road nodes.
     lots = [
-        (*p, w * 4, h * 4, cos(t), sin(t))
-        for _, _, p, w, h, t, _ in read("footprints")["buildings"]
+        (*p, w * 4, h * 4, cos(t), sin(t), key)
+        for key, _, p, w, h, t, _ in buildings
+        if dist(center, p) <= radius + 180 + (w + h) * 4
     ]
-    nodes = sorted(
-        (i for i, p in pos.items() if dist(p, center) <= radius), key=lambda i: dist(pos[i], center)
-    )[:80]
-    pairs = []
-    for k, i in enumerate(nodes):
-        best, queue = {i: 0}, [(0, i)]
-        while queue:
-            d, u = heappop(queue)
-            if d > best[u]:
+
+    def obstacle(a, b, start, end):
+        w = _blocker(a, b, lots, start is None, end is None)
+        if w is not None:
+            return dict(building=w[-1])
+        for i, j, p, q in corridors:
+            if start in (i, j) or end in (i, j):
                 continue
-            for v, length in graph[u].items():
-                if d + length < best.get(v, float("inf")):
-                    best[v] = d + length
-                    heappush(queue, (d + length, v))
-        for j in nodes[k + 1 :]:
-            length = dist(pos[i], pos[j])
-            gain = best.get(j, 0) - length
-            if j not in graph[i] and 16 <= length <= 320 and gain >= 95:
-                pairs.append((gain, i, j))
-    suggestions = []
-    for gain, i, j in sorted(pairs, reverse=True)[:200]:
-        if clear(pos[i], pos[j], lots):
-            suggestions.append(dict(saved_m=round(gain), items=chain([pos[i], pos[j]], "road")))
-            if len(suggestions) == 6:
-                break
-    return dict(
-        nodes_sampled=len(nodes),
-        suggestions=suggestions,
-        next="Undirected estimate only. Check crossings and terrain. Only in play mode, quote one candidate.",
+            if _intersects(a, b, p, q) or min(
+                gap(a, b, p), gap(a, b, q), gap(p, q, a), gap(p, q, b)
+            ) < 15.95:
+                return dict(road_nodes=[i, j])
+        return None
+
+    nodes = nsmallest(80, (i for i in pos if dist(pos[i], center) <= radius),
+                      key=lambda i: (dist(pos[i], center), i))
+    suggestions, blocked = [], []
+    for k, i in enumerate(nodes):
+        shortest = network.distances([links[i]])
+        a = pos[i]
+        for j in nodes[k + 1:]:
+            b = pos[j]
+            length = dist(a, b)
+            if not 16 <= length <= 320 or any(v == j for v, _, _ in network.adjacent[i]):
+                continue
+            current = shortest(links[j])
+            if current == inf or current - length < 95:
+                continue
+            issue = obstacle(a, b, i, j)
+            if not issue:
+                suggestions.append(dict(
+                    nodes=[i, j], saved_m=round(current - length), existing_m=round(current),
+                    proposed_m=round(length), items=chain([a, b], "road"),
+                ))
+                continue
+            blocked.append(dict(start=a, end=b, existing_m=round(current),
+                                direct_m=round(length), **issue))
+            if len(network.adjacent[i]) != 1 or len(network.adjacent[j]) != 1:
+                continue
+            m = _corner(a, b, headings[i], headings[j])
+            if m is None:
+                continue
+            new_length = dist(a, m) + dist(m, b)
+            if current - new_length < 95 or obstacle(a, m, i, None) or obstacle(m, b, None, j):
+                continue
+            suggestions.append(dict(
+                nodes=[i, j], saved_m=round(current - new_length), existing_m=round(current),
+                proposed_m=round(new_length), items=chain([a, m, b], "trees"),
+            ))
+    report = dict(
+        frame=frame, nodes_sampled=len(nodes), blocked_count=len(blocked),
+        blocked=sorted(blocked, key=lambda r: dist(center, r["start"]) + dist(center, r["end"]))[:3],
+        suggestions=nlargest(6, suggestions, key=lambda r: r["saved_m"]),
+        next="Undirected street estimates, excluding highways. Blocked straight links show one "
+        "obstacle. Check crossings and traffic. Terrain is sampled, not a clearance guarantee. "
+        "Preview the full proposal. Verify every new segment and overhead line after construction.",
     )
+    if report["suggestions"]:
+        _survey_links(read, report["suggestions"])
+    verify_frame(read, frame)
+    if waste:
+        report["waste"] = _waste_reach(network, sites, buildings, report["suggestions"], links)
+    return report

@@ -1,6 +1,11 @@
 # Changes
 
-## Unreleased · 1.5.0.dev5
+## Unreleased · 1.5.0.dev6
+
+- Pause before city_shortcuts. The planner now uses street centrelines, explains blocked links and checks one bend between dead ends. It samples terrain, flags power crossings and optionally estimates waste access.
+- Inspect a built chain via city_chain_plan with inspect=true. Trace physical pieces by shared nodes, including automatic splits.
+
+## 1.5.0.dev5
 
 - Inspect individual landfills in city_dispatch. Track collection warnings by building with city_watch using report="waste" and wait=true.
 - Changed default for city_waste_cycle. A newly started transfer now returns to collection after a verified, unforced stop. Set keep_emptying=true to supervise a longer transfer. A sample with four or more garbage warnings can end a transfer early. Recheck state after interruptions.

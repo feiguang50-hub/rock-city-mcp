@@ -272,17 +272,101 @@ class Plans(unittest.TestCase):
         self.assertRaises(ValueError, p.bus_plan, read, points + [points[0]], 30, None, 50)
         self.assertRaises(ValueError, p.bus_plan, read, points[:2] + [(700, 700)], 30, None, 50)
 
+    def street_reader(self, roads, lots, sites=(), extra=None):
+        from math import dist
+
+        segments = [[i, i, i+1, a, b, 70, 75] for i, (a, b) in enumerate(zip(roads, roads[1:]), 1)]
+        if extra:
+            segments.append(extra)
+        info = {}
+        for i, _, _, a, b, *_ in segments:
+            u = [(y - x) / dist(a, b) for x, y in zip(a, b)]
+            info[i] = [i, "Basic Road", "Created", u, [-x for x in u]]
+
+        def read(cmd, *args):
+            if cmd == "roadinfo":
+                return {"roads": [info[i] for i in args]}
+            if cmd == "utilities":
+                return {"links": [[9, "Power Line", 1, 2, [50, -30], [50, 30]]]}
+            if cmd == "landscape":
+                return {"points": [
+                    [[x, z], x / 20, 0, True] for x, z in zip(args[::2], args[1::2])
+                ]}
+            return {
+                "state": dict(paused=True, frame=7), "roads": dict(segments=segments),
+                "footprints": dict(buildings=lots), "waste": dict(sites=sites),
+            }[cmd]
+        return read
+
     def test_shortcuts(self):
         pts = [[0, 0], [0, 100], [100, 100], [100, 0]]
-        roads = [[j, j, j + 1, pts[j], pts[j + 1], 70, 100] for j in range(3)]
         lots = []
-
-        def read(cmd, *a):
-            return dict(segments=roads, buildings=lots)
-
-        self.assertEqual(p.shortcuts(read, [0, 0], 200)["suggestions"][0]["saved_m"], 200)
+        read = self.street_reader(pts, lots)
+        # Road lengths in the fixture omit junctions. Use the full centreline.
+        result = p.shortcuts(read, [0, 0], 200)
+        self.assertEqual(result["suggestions"][0]["saved_m"], 200)
+        self.assertNotIn("waste", result)
         lots.append([1, "Home", [50, 0], 2, 2, pi / 4, "Residential"])
-        self.assertFalse(p.shortcuts(read, [0, 0], 200)["suggestions"])
+        result = p.shortcuts(read, [0, 0], 200)
+        self.assertFalse(result["suggestions"])
+        self.assertEqual(result["blocked"][0]["building"], 1)
+
+    def test_shortcut_rejects_crossing_without_junction(self):
+        pts = [[0, 0], [0, 100], [100, 100], [100, 0]]
+        read = self.street_reader(pts, [], extra=[9, 8, 9, [50, -40], [50, 60], 0, 100])
+        result = p.shortcuts(read, [50, 0], 80)
+        self.assertFalse(result["suggestions"])
+        self.assertEqual(result["blocked"][0]["road_nodes"], [8, 9])
+
+    def test_dead_end_bend_and_service_reach(self):
+        pts = [[0, 0], [-100, 0], [-100, 200], [100, 200], [100, 100]]
+        lots = [[3, "Depot", [50, 50], 2, 2, 0, "Public"],
+                [4, "Works", [0, -20], 2, 2, 0, "Industrial"]]
+        site = dict(active=True, emptying=False, capacity=100, stored=10, xz=[105, 100])
+        sites = [site, dict(site, xz=[-20, 0], emptying=True), dict(site, xz=[0, 0], stored=100)]
+        read = self.street_reader(pts, lots, sites)
+        result = p.shortcuts(read, [50, 50], 85, waste=True)
+        self.assertEqual(result["waste"]["facilities"], 1)
+        proposal, = result["suggestions"]
+        self.assertEqual(proposal["items"], p.chain([[0, 0], [100, 0], [100, 100]], "trees"))
+        self.assertEqual(proposal["saved_m"], 400)
+        self.assertEqual(proposal["power_crossings"], [9])
+        self.assertEqual(proposal["terrain"], dict(samples=15, max_grade_pct=5, wet=0, unowned=0))
+        self.assertEqual(proposal["waste"], dict(closer=1, by_zone={"Industrial": 1}, at_least_250m=1))
+        site["active"] = False
+        self.assertEqual(p.shortcuts(read, [50, 50], 85, True)["waste"]["unreachable"], 1)
+        # A new corner needs clearance beyond both endpoints.
+        lots.append([9, "Pole", [110, -10], 1, 1, 0, "Public"])
+        self.assertFalse(p.shortcuts(read, [50, 50], 85)["suggestions"])
+
+    def test_bend_rejects_backtracking_or_sharp_turn(self):
+        self.assertIsNone(p._corner([0, 0], [64, 64], [-1, 0], [0, -1]))
+        self.assertIsNone(p._corner([0, 0], [64, 64], [1, 0], [1, 0]))
+        self.assertIsNone(p._corner([0, 0], [64, 64], [1, 0], [1, -1]))
+
+    def test_chain_inspection_follows_splits_in_both_directions(self):
+        pts = [[0, 0], [32, 0], [64, 0], [100, 0], [100, 50]]
+        read = self.street_reader(pts, [])
+        legs = [pts[0], pts[3], pts[-1]]
+        for points, ids in ((legs, [1, 2, 3, 4]), (legs[::-1], [4, 3, 2, 1])):
+            result = p.inspect_chain(read, p.chain(points, "road"))
+            self.assertTrue(result["connected"])
+            self.assertEqual(result["segments"], ids)
+            self.assertEqual(result["power_crossings"], [9])
+        self.assertFalse(p.inspect_chain(read, p.chain(legs, "trees"))["connected"])
+
+    def test_chain_inspection_requires_common_node_not_just_position(self):
+        pts = [[0, 0], [40, 0], [80, 0]]
+        read = self.street_reader(pts, [])
+        read("roads")["segments"][1][1] = 99
+        result = p.inspect_chain(read, p.chain(pts, "road"))
+        self.assertFalse(result["connected"])
+        self.assertEqual(result["leg"], 2)
+        self.assertEqual(result["segments"], [1])
+        duplicate = self.street_reader(pts, [], extra=[3, 9, 10, pts[0], pts[1], 0, 40])
+        result = p.inspect_chain(duplicate, p.chain(pts, "road"))
+        self.assertFalse(result["connected"])
+        self.assertEqual(result["matches"], 2)
 
     def test_chains(self):
         for points in ([], [[0, 0], [10, 0]], [[0, 0], [321, 0]]):

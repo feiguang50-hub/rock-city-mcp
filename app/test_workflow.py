@@ -15,6 +15,8 @@ class Fixture(DemoCity):
         self.edits = []
 
     def reply(self, cmd, *args):
+        if cmd == "utilities":
+            return {"links": []}
         if cmd == "roadpreview":
             i = int(args[0])
             self.last = i
@@ -88,6 +90,8 @@ async def test(paths):
                 assert (await call("site_plan", asset=9, point=[0, 0]))["candidates"][0]["block"] == 8
                 assert (await call("zone_plan", box=[-1, -1, 1, 1]))["cells"] == 2
                 assert len((await call("chain_plan", points=points))["items"]) == 2
+                trace = await call("chain_plan", points=points, inspect=True)
+                assert trace["connected"] and trace["segments"] == [1, 2]
                 assert (await call("corridors"))["corridors"][0]["size"] == 4
                 assert not (await call("shortcuts", center=[0, 0]))["suggestions"]
                 batch = await call("road_batch_preview", segments=[1, 2], target=99)

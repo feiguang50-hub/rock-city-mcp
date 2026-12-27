@@ -116,10 +116,15 @@ def city_zone_plan(
     return planning.plots(reader(session), box, zone, cells, exclude)
 
 
-def city_chain_plan(session: str, points: list[Point], kind: Line = "road") -> dict:
-    """Convert a polyline of 2-17 vertices to city_build_preview items. No snapping, cost or collision checks until preview."""
-    state = reader(session)("state")
-    return dict(frame=state["frame"], items=planning.chain(points, kind))
+def city_chain_plan(
+    session: str, points: list[Point], kind: Line = "road", inspect: bool = False
+) -> dict:
+    """Convert 2-17 vertices to preview items. Or set inspect=true while paused to trace existing straight legs of this kind, including splits, by shared node IDs. Physical continuity only."""
+    read = reader(session)
+    items = planning.chain(points, kind)
+    if inspect:
+        return planning.inspect_chain(read, items)
+    return dict(frame=read("state")["frame"], items=items)
 
 
 def city_corridors(session: str, box: Box | None = None, threshold: int = 70) -> dict:
@@ -127,9 +132,9 @@ def city_corridors(session: str, box: Box | None = None, threshold: int = 70) ->
     return planning.corridors(reader(session), box, threshold)
 
 
-def city_shortcuts(session: str, center: Point, radius: int = 400) -> dict:
-    """Find potential street links saving >=95m between existing nodes. Ignores direction, crossings, ownership and grade. Approximate footprint exclusion. Consult map and preview one link at a time."""
-    return planning.shortcuts(reader(session), center, radius)
+def city_shortcuts(session: str, center: Point, radius: int = 400, waste: bool = False) -> dict:
+    """Paused. Check up to 80 nearby nodes for street links saving >=95m. Inspect blocked straight links and possible tree-lined bends between dead ends. Set waste=true to estimate changes in street distance to waste facilities. Approximate footprints and crossings. Check utilities, grade and ownership before quoting one proposal."""
+    return planning.shortcuts(reader(session), center, radius, waste)
 
 
 def city_bus_status(

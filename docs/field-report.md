@@ -111,3 +111,21 @@ In the first follow-up, two factories each appeared in three samples. They never
 The second transfer exposed a delay in checking the stop condition. Both trials preceded the early pause change. On main, a transfer now requests a pause when a sample contains at least four affected buildings. In a separate observation without a transfer we set `garbage_limit=1`. The game paused early at one warning and returned to its original speed. We tested the four-building trigger with simulated data. Polling can miss events between samples.
 
 At a later checkpoint with 22,164 residents, one residential building reported garbage again. Both sites were collecting and their loads were 89.5% and 82.2%. The short-term storage drop did not prevent later service problems.
+
+## Joining two dead ends
+
+Two factories had collection warnings despite being close to a waste plant on the map. A 54 m gap between streets forced an estimated 1,384 m trip between their endpoints. A straight connection would have hit a factory. The game rejected the preview and we left the street alone.
+
+We found a separate opportunity farther east. Two dead ends pointed toward unoccupied ground. Extending them to meet at a right angle shortened the street connection between their tips from 2,044 m to 320 m. A preview for two tree-lined legs quoted 2,400 in game currency. The final charge matched. Before resuming the game we compared the same 2,187 footprint records and 436 utility links. None changed. The game split the two legs into five segments. We traced all five by shared node IDs and checked the overhead line crossing.
+
+We replayed the pre-construction data with the waste option and compared the result to a fresh calculation on the built road graph. Of 1,957 zoned buildings, 20 factories were at least one metre closer to an available waste facility. Ten gained at least 250 m. The original two factories saw no distance gain. These estimates ignore one-way restrictions and truck assignments.
+
+| Consecutive 18 s windows at speed 3 | Mean flow | Sustained high density | Garbage warnings at end |
+|---|---:|---:|---:|
+| Before, first | 88.7% | 2,373 m | 1 |
+| Before, second | 89.2% | 2,094 m | 1 |
+| After, first | 90.5% | 1,941 m | 0 |
+| After, second | 91.1% | 1,980 m | 0 |
+| After, third | 91.8% | 1,411 m | 0 |
+
+All five new segments registered traffic in each check. The population increased from 22,164 at construction to 22,359. Traffic and service demand change during play, so these short samples cannot isolate the effect of this street. An abandoned shop elsewhere still had a customer shortage warning.
