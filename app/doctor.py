@@ -106,27 +106,32 @@ async def check_demo(client, tools, verbose=False):
     assert start["mode"] == "demo" and start["ready"] and start["synthetic"]
     sid = start["session"]
     assert (await call("state"))["city"] == "Sandbox"
-    assert (await call("review", detail="plan"))["homes"] == 1
+    assert (await call("review", detail="plan"))["homes"] == 8
     assert (await call("health"))["loads"]["water_raw"]["percent"] is None
     current = await call("coverage", radius=40)
     assert current["covered"] == 0
     plan = await call("bus_plan", points=[[0, 0], [100, 0], [100, 100]], radius=40)
-    assert plan["projected"]["covered"] == 1
+    other = await call("bus_plan", points=[[0, 0], [100, 100], [0, 100]], radius=40)
+    assert current == plan["before"] == other["before"]
+    assert plan["projected"]["covered"] == 5 and other["projected"]["covered"] == 7
+    assert [g["building"] for g in other["projected"]["gaps"]] == [4]
     status = await call("bus_status", point=[0, 0])
     assert not status["lines_unlocked"] and status["depot_buildable"]
+    assert "locked" in status["next"] and "city_build_apply" not in status["next"]
     assert (await call("greenways", center=[0, 0]))["target"] == 91
-    assert (await call("corridors"))["corridors"][0]["size"] == 3
+    assert (await call("corridors"))["corridors"][0]["size"] == 4
     assert (await call("site_plan", asset=9, point=[0, 0]))["candidates"]
     if verbose:
         print(f"\n{start['state']['city']} | {start['state']['population']} residents")
         print(
-            f"  Homes near bus stops     {current['covered']} now, {plan['projected']['covered']} projected"
+            f"  Homes within 40 m        {current['covered']}/{current['homes']} now, "
+            f"{plan['projected']['covered']}/8 on A, {other['projected']['covered']}/8 on B"
         )
-        print(f"  Proposed stops           {len(plan['stops'])}")
+        print(f"  Stops per route          {len(plan['stops'])}")
         print(f"  Depot buildable          {status['depot_buildable']}")
         print(f"  Bus lines unlocked       {status['lines_unlocked']}")
-        print("\nKeep the route on paper. Recheck the line milestone before spending.")
-    print("demo | 10 tools OK | bus coverage 0 -> 1 home projected | lines locked")
+        print("\nRoute B covers more homes but misses building 4. Recheck the line milestone before spending.")
+    print("demo | 10 tools OK | bus coverage 0 -> 5 or 7 homes projected | lines locked")
     return start
 
 

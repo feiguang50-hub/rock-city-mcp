@@ -150,7 +150,7 @@ def bus_plan(read, points, tolerance, box, radius):
         snapped=snapped,
         before=coverage(homes, current, radius, box),
         projected=coverage(homes, current + snapped, radius, box),
-        next="Review snapped stops. Pass stops to city_bus_preview. Check paths after dispatch.",
+        next="Compare home coverage at equal radii. Check city_bus_status before recommending a line.",
     )
 
 
@@ -180,7 +180,7 @@ def sites(read, asset, point, radius):
         cost_cents=entry[5],
         surveyed=len(nearest),
         candidates=result[:8],
-        next="Pass asset, block and offset of one candidate to city_service_preview.",
+        next="Compare candidate sites. Placement requires a separate quote in an edit mode.",
     )
 
 
@@ -202,7 +202,7 @@ def plots(read, box, zone, cells, exclude=None):
             total += n
         if total == cells or len(items) == 16:
             break
-    return dict(items=items, cells=total, next="Review with city_zone_batch(apply=false).")
+    return dict(items=items, cells=total, next="Only in play mode, preflight with city_zone_batch(apply=false).")
 
 
 def check_segments(items):
@@ -428,5 +428,5 @@ def shortcuts(read, center, radius):
     return dict(
         nodes_sampled=len(nodes),
         suggestions=suggestions,
-        next="Undirected estimate only. Check crossings, terrain and city_build_preview for ONE candidate.",
+        next="Undirected estimate only. Check crossings and terrain. Only in play mode, quote one candidate.",
     )

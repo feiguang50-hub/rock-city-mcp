@@ -1,5 +1,11 @@
 # Changes
 
+## 1.4.0-rc.2 · Private candidate
+
+- Compare two realistic coverage trade-offs in one eight-building synthetic district. Inspect the bilingual [offline replay](docs/route-lab.html) or query the live demo server.
+- Check the tutorial through separate Python and JavaScript SDK clients. CI compares the recorded map data with fresh planner responses.
+- Clarify locked bus lines and remove premature construction instructions from route planning.
+
 ## 1.4.0-rc.1 · Private candidate
 
 Pairs with Rock City Bridge 4.6. Existing matching game installations can stay in place. Regenerate client snippets after changing the checkout.

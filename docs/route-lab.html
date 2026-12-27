@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Route Lab · Rock City MCP</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f5ee;color:#102f39;font:16px/1.55 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:auto;padding:0 30px 30px}
+header,.row,footer,.legend{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:80px;border-bottom:1px solid #c1cdc6}
+.brand{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:750;letter-spacing:-.5px}
+svg{display:block;max-width:100%}
+button{background:transparent;color:inherit;cursor:pointer;border:1px solid #a0afaa;border-radius:9px;padding:8px 16px;font:inherit;font-weight:650}
+button:hover{border-color:#007e72}
+button:focus-visible{outline:3px solid #5086cc;outline-offset:2px}
+#lang{font-size:14px}
+article{display:grid;grid-template-columns:1.05fr 1fr;gap:5%;align-items:center;padding:40px 0}
+.eyebrow,footer{font-size:13px;font-weight:650;letter-spacing:1.2px;color:#35635f}
+h1{font-size:clamp(32px,4.6vw,53px);line-height:1.09;letter-spacing:-1.8px;margin:14px 0 16px}
+p{margin:8px 0 20px;color:#456065}
+figure{margin:0}
+#board{background:#102e39;border-radius:18px;overflow:hidden;padding:0 0 17px;color:#edf6f6}
+#map{width:100%}
+#homes g{cursor:pointer}
+#homes g:focus{outline:none}
+#homes g:focus path,#homes g:hover path,#homes [aria-pressed=true] path{stroke:#fff;stroke-width:2}
+#inspect{font-size:14px;margin:14px 16px 0;text-align:center;color:#c9e4ed}
+.legend{flex-wrap:wrap;justify-content:center;gap:8px 18px;font-size:13px}
+.legend i{display:inline-block;vertical-align:middle;margin:0 6px 2px 0;height:12px;width:12px;border-radius:3px;background:#94f1c5}
+.legend .miss{background:#f9b95a}
+.legend .stop{border:3px solid #85c5ff;border-radius:50%;background:#173d4a}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.controls button{padding:10px 2px;font-size:15px}
+[aria-pressed=true]{color:white;background:#143b46;border-color:#143b46}
+#score{font-size:34px;font-weight:710;line-height:1.3}
+#coverage{font-size:15px;font-weight:600}
+.row{margin:20px 0 6px}
+#bar{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+#bar i{height:8px;border-radius:4px;background:#d6ddd5}
+#bar .on{background:#048675}
+#missing{margin:8px 0 18px;font-size:14px}
+#verdict{background:#e7ece4;padding:16px 18px;border-radius:10px}
+#verdict p{font-size:15px;margin:4px 0 0}
+footer{padding-top:18px;border-top:1px solid #c1cdc6;letter-spacing:0;flex-wrap:wrap}
+details{margin-top:16px;font-size:14px}
+summary{cursor:pointer;font-weight:650}
+pre{padding:16px;background:#e7ece4;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px}
+@media(max-width:760px){main{max-width:550px;padding:0 18px 20px}header{height:65px}article{display:flex;flex-direction:column;gap:22px;padding:24px 0}figure,section{width:100%}h1{letter-spacing:-1px}#map{max-height:48vh}.legend{font-size:12px;gap:10px}}
+</style>
+<main>
+<header><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="8" fill="#113642"/><path d="M0 12H13L28 27H36" stroke="#ffbf62" stroke-width="4" fill="none"/><path d="M8 36V27L27 8V0" stroke="#83e6c2" stroke-width="4" fill="none"/><circle cx="18" cy="17" r="4" fill="white" stroke="#113642" stroke-width="2"/></svg>Rock City MCP</div><button id="lang">中文</button></header>
+<article>
+<figure id="board">
+<svg id="map" role="group" viewBox="0 0 500 458">
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+<path d="M40 0H0V40" stroke="#244651" fill="none"/></pattern></defs>
+<rect width="500" height="458" fill="url(#grid)"/>
+<g stroke="#42616b" stroke-width="16" fill="none" stroke-linejoin="round"><path d="M150 130H350V330H150Z"/></g>
+<path d="M150 130H350V330H150Z" fill="none" stroke="#80959b" stroke-dasharray="5 6"/>
+<g id="radii"></g><g id="distance"></g><g id="stops"></g><g id="homes"></g>
+<g fill="#c5dcdf" font-size="13" font-weight="650"><path d="M26 419V427H126V419" fill="none" stroke="#c5dcdf" stroke-width="2"/><text x="26" y="410">50 m</text><text id="label" x="474" y="427" text-anchor="end"></text></g>
+</svg>
+<div class="legend"><span><i class="stop"></i><span id="leg1"></span></span><span><i></i><span id="leg2"></span></span><span><i class="miss"></i><span id="leg3"></span></span></div>
+<div id="inspect" aria-live="polite"></div>
+</figure>
+<section>
+<div class="eyebrow" id="kicker"></div>
+<h1 id="title"></h1><p id="intro"></p>
+<div class="controls"><button id="now"></button><button id="a"></button><button id="b"></button></div>
+<div aria-live="polite"><div class="row"><span id="coverage"></span><span id="score"></span></div>
+<div id="bar"></div><p id="missing"></p></div>
+<div id="verdict"><strong id="status"></strong><p id="decision"></p></div>
+</section>
+</article>
+<footer><span id="note"></span><span>city_coverage → city_bus_plan → city_bus_status</span></footer>
+<details><summary id="evidence"></summary><pre id="json"></pre></details>
+</main>
+<script type="application/json" id="sample">{"radius":40,"homes":[[1,-22,0],[2,0,-26],[3,24,21],[4,122,5],[5,128,92],[6,0,126],[7,-25,90],[8,22,83]],"routes":[{"stops":[[0,0],[100,0],[100,100]],"homes":5,"misses":[6,7,8]},{"stops":[[0,0],[100,100],[0,100]],"homes":7,"misses":[4]}],"linesUnlocked":false,"depotBuildable":true}</script>
+<script>
+const el = id => document.getElementById(id);
+const data = JSON.parse(el('sample').textContent);
+const buttons = ['now','a','b'];
+let selected = 1, house = null, zh = navigator.language.startsWith('zh');
+const t = (en, cn) => zh ? cn : en;
+function inspect(id){
+  house = id;
+  const group = el('homes');
+  for(const child of group.children) child.setAttribute('aria-pressed',String(Number(child.dataset.id)===id));
+  el('distance').replaceChildren();
+  if(id===null){
+    el('inspect').textContent=t('Select a home to compare both distances.','点选住宅，比较两条线路的最近站距。');
+    return;
+  }
+  const [,x,y] = data.homes.find(home => home[0]===id);
+  const nearest = data.routes.map(r=> r.stops.map(([u,v])=>({u,v,d:Math.hypot(u-x,v-y)})).sort((a,b)=>a.d-b.d)[0]);
+  el('inspect').textContent=t('Home ','住宅 ')+id+'   ·   '+nearest.map((s,i)=>'AB'[i]+' '+s.d.toFixed(1)+' m').join('   /   ');
+  if(selected){
+    const {u,v}=nearest[selected-1];
+    el('distance').innerHTML='<path d="M'+(150+2*x)+' '+(130+2*y)+' L'+(150+2*u)+' '+(130+2*v)+'" stroke="white" stroke-width="2" stroke-dasharray="3 3"/>';
+  }
+}
+function render(){
+  document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  const route = data.routes[selected-1];
+  const count = route?.homes ?? 0;
+  const missed = route?.misses ?? data.homes.map(h => h[0]);
+  const stops = route?.stops ?? [];
+  const labels = [t('Today','现状'), t('Route A','A 线'), t('Route B','B 线')];
+  const text = {
+    lang:t('中文','English'), kicker:t('01    /    TRANSIT LAB','01    /    公交规划实验'),
+    title:t('Three stops. Which homes are in reach?','三个站点，哪条线覆盖更多住宅？'),
+    intro:t('Compare two proposals for the same eight homes. Each circle marks 40 metres from a proposed stop.','为同样的八栋住宅比较两条候选路线。圆圈代表距拟建站点 40 米以内的区域。'),
+    leg1:t('Proposed stop','拟建站点'),leg2:t('In reach','覆盖住宅'),leg3:t('Outside','未覆盖'),
+    coverage:route?t('Projected coverage','预计覆盖'):t('Current coverage','当前覆盖'),
+    score:count+' / '+data.homes.length, missing:t('Outside service radius · ','未覆盖的住宅编号 · ')+missed.join(', '),
+    status:t('Depot available · Lines locked','车库可建 · 线路未解锁'),
+    decision:t('Keep the proposals on file. Check the bus milestone again before spending. A nearby stop alone cannot predict ridership.','先保留方案，等线路解锁后再考虑投资。站点距离只能衡量覆盖范围，无法预测实际客流。'),
+    note:t('Offline replay · Synthetic town · Straight-line distance','离线回放 · 模拟小镇 · 按直线距离计算'),
+    evidence:t('Inspect the recorded MCP data','查看本次 MCP 返回的数据摘要'),
+    label:labels[selected], json:JSON.stringify(data,null,2)
+  };
+  for(const [id,value] of Object.entries(text)) el(id).textContent=value;
+  buttons.forEach((id,i)=>{el(id).textContent=labels[i];el(id).setAttribute('aria-pressed',String(selected===i))});
+  el('map').setAttribute('aria-label',text.label+' · '+text.coverage+' '+text.score+' · '+text.missing);
+  el('bar').innerHTML=data.homes.map((_,i)=>'<i class="'+(i<count?'on':'')+'"></i>').join('');
+  const circle = ([x,y],r,attr) => '<circle cx="'+(150+2*x)+'" cy="'+(130+2*y)+'" r="'+r+'" '+attr+'/>';
+  el('radii').innerHTML=stops.map(p=>circle(p,data.radius*2,'fill="#214f60" fill-opacity=".58" stroke="#80bddc" stroke-dasharray="5 4"')).join('');
+  el('stops').innerHTML=stops.map(p=>circle(p,9,'fill="#132f3b" stroke="#8fcfff" stroke-width="5"')).join('');
+  el('homes').innerHTML=data.homes.map(([id,x,y])=>
+    '<g role="button" tabindex="0" data-id="'+id+'" aria-label="'+t('Home ','住宅 ')+id+'" transform="translate('+(150+2*x)+' '+(130+2*y)+')"><path fill="'+(missed.includes(id)?'#ffbf62':'#94f1c5')+
+    '" d="M-14 13V-5L0 -17L14 -5V13Z"/><text text-anchor="middle" y="7" font-weight="bold" font-size="16" fill="#102e39">'+id+'</text></g>').join('');
+  for(const home of el('homes').children){
+    home.onclick = ()=>inspect(Number(home.dataset.id));
+    home.onkeydown = e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();home.onclick()}};
+  }
+  inspect(house);
+}
+buttons.forEach((id,i)=>el(id).onclick=()=>{selected=i;render()});
+el('lang').onclick=()=>{zh=!zh;render()};
+render();
+</script>
+</html>

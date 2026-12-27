@@ -38,5 +38,10 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: -r app/requirements.txt
           python app/demo.py
+      - name: Cross-check the route lab through the JavaScript MCP SDK
+        if: runner.os == 'Linux'
+        run: |
+          npm install --prefix examples --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @modelcontextprotocol/sdk@1.32.3
+          node examples/compare.mjs
       - name: Check source distribution
         run: python package_local.py --source-only

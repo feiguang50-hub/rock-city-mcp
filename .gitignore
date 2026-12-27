@@ -19,5 +19,6 @@ __pycache__/
 /maps-*/
 /.idea/
 /.vscode/
+node_modules/
 .env*
 /mod/backup-*/

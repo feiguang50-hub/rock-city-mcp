@@ -40,7 +40,7 @@ if DEMO:
     city.enable_demo()
     MODE = "demo"
     GUIDE = """Read-only synthetic city. Call city_start and pass its session to city_review and city_coverage(radius=40).
-Compare city_bus_plan(points=[[0,0],[100,0],[100,100]], radius=40) with existing coverage.
+Compare two city_bus_plan loops at radius=40. A uses [[0,0],[100,0],[100,100]] and B uses [[0,0],[100,100],[0,100]].
 Check city_bus_status before recommending construction. A planned stop is not a working line.
 Use city_corridors and city_greenways(center=[0,0]) to discuss street improvements."""
 elif FOCUS:
@@ -104,7 +104,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.4.0-rc.1",
+        package="1.4.0-rc.2",
         bridge="4.6",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),

@@ -122,11 +122,7 @@ def city_bus_status(session: str, point: Point | None = None, radius: int = 500)
         failed=sum(l["bus_failed"] for l in buses),
     )
     asset = min((a for a in catalog if a["unlocked"]), key=lambda a: a["price_cents"], default=None)
-    if not out["lines_unlocked"] and not asset:
-        out["next"] = "Check the bus milestone and available depot assets."
-    elif ready and not out["lines_unlocked"]:
-        out["next"] = "Wait for bus line unlock, then recheck."
-    elif ready:
+    if ready:
         out["next"] = "Check city_bus_plan and city_lines. Active depots do not guarantee dispatch."
     elif depots:
         out["next"] = "Check road, power, water, budget and advance briefly to activate."
@@ -137,8 +133,10 @@ def city_bus_status(session: str, point: Point | None = None, radius: int = 500)
     else:
         out["sites"] = planning.sites(read, asset["asset"], point, radius)
         out["next"] = (
-            "Use city_service_preview with one candidate, then city_build_apply. Allow time to activate."
+            "Compare candidate sites. Deployment needs an edit mode and an operating depot."
         )
+    if not out["lines_unlocked"]:
+        out["next"] = "Bus lines are locked. Wait for the milestone and recheck before spending."
     return out
 
 
@@ -156,7 +154,7 @@ def city_greenways(session: str, center: Point, radius: int = 500) -> dict:
     return dict(
         target=target,
         options=planning.greenways(read, center, radius),
-        next="Check streets and transit maps. Checkpoint then preview one group via city_road_batch_preview.",
+        next="Review road geometry and transit access. Only in edit modes, checkpoint then quote one group.",
     )
 
 

@@ -1,17 +1,25 @@
 """In-memory, read-only data for the three-stop tutorial and offline tests."""
 
 SID = "e" * 32
-points = [[0, 0], [100, 0], [100, 100]]
+corners = [[0, 0], [100, 0], [100, 100], [0, 100]]
+points = corners[:3]
+alternate = [corners[i] for i in (0, 2, 3)]
 
 
 class DemoCity:
     def __init__(self):
-        self.homes = [[1, "Test", [100, 100], 2, 2, 0, "Residential"]]
+        centres = [
+            [-22, 0], [0, -26], [24, 21], [122, 5],
+            [128, 92], [0, 126], [-25, 90], [22, 83],
+        ]
+        self.homes = [
+            [i, "Row House", p, 2, 2, 0, "Residential"] for i, p in enumerate(centres, 1)
+        ]
         self.lines = []
         self.cash = 90000
         self.roads = [
-            [j + 1, j + 1, (j + 1) % 3 + 1, p, q, 80, 100]
-            for j, (p, q) in enumerate(zip(points, points[1:] + points[:1]))
+            [j + 1, j + 1, (j + 1) % len(corners) + 1, p, q, 80, 100]
+            for j, (p, q) in enumerate(zip(corners, corners[1:] + corners[:1]))
         ]
 
     def reply(self, cmd, *args):
@@ -24,7 +32,7 @@ class DemoCity:
             paused=True,
             forced=False,
             date="2025-01-01",
-            population=3,
+            population=24,
             run_status="idle",
             traffic_flow=93,
             cash_cents=self.cash,
@@ -76,7 +84,7 @@ class DemoCity:
         if cmd == "lines":
             return dict(lines=self.lines)
         if cmd == "busstops":
-            return dict(candidates=[[i + 1, p, p] for i, p in enumerate(points)])
+            return dict(candidates=[[i, p, p] for i, p in enumerate(corners, 1) if str(i) in args])
         if cmd == "blocks":
             return dict(blocks=[[8, 1, [0, 0], 7, "0001"]])
         if cmd == "sites":

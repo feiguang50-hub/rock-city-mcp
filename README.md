@@ -8,9 +8,13 @@
 
 [What the numbers hide](docs/field-report.md) · A transfer reduced landfill inventory while more buildings went without collection. The report includes the sampling method and the limits of this single playthrough.
 
-**1.4.0-rc.1 · Bridge 4.6 · Private source candidate.** License selection is pending. No game files, saves, model or Python runtime are bundled.
+**1.4.0-rc.2 · Bridge 4.6 · Private source candidate.** License selection is pending. No game files, saves, model or Python runtime are bundled.
 
-## Try a real MCP session without the game
+## Try the bus challenge
+
+**No installation** · Download [Route Lab](docs/route-lab.html) and open it in a browser. Switch between today, A and B. Each route has three stops. Which one reaches more homes, and which building loses service if you switch? This is a self-contained replay of synthetic MCP results.
+
+**Run the server** · No game or AI account required.
 
 From this checkout with [uv](https://docs.astral.sh/uv/) installed, run
 
@@ -21,14 +25,14 @@ uv run --python 3.13 --with-requirements app/requirements.txt python app/demo.py
 A local client starts the server and exercises **10 read-only tools** against a synthetic town. No API key or game install is needed. The first run downloads dependencies. The example uses the same planners as a live city.
 
 ~~~text
-Sandbox | 3 residents
-  Homes near bus stops     0 now, 1 projected
-  Proposed stops           3
+Sandbox | 24 residents
+  Homes within 40 m        0/8 now, 5/8 on A, 7/8 on B
+  Stops per route          3
   Depot buildable          True
   Bus lines unlocked       False
 ~~~
 
-The route looks useful. The city can build a depot, but it cannot open the line yet. A good agent should explain why it would wait. To explore interactively, use the demo configuration below and try [the three-stop challenge](docs/challenges.md).
+Route B reaches two more homes overall but misses building 4. The city can build a depot, but it cannot open the line yet. A good agent should explain why it would wait. The [JavaScript client](examples/compare.mjs) independently checks the Python planner's results against the map. To explore interactively, use the demo configuration below and try [the three-stop challenge](docs/challenges.md).
 
 ## Connect your own city
 

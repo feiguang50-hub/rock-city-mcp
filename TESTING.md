@@ -15,6 +15,17 @@ Run `py -3.13 bootstrap.py` on Windows. It installs dependencies, checks their c
 
 The IPC test runs two server processes, simulates an outdated bridge and a session switch, checks a second writer is denied and verifies takeover after process exit. A mock confirms protocol behavior only. Keep live tests out of CI.
 
+## Independent JavaScript client
+
+Use Node.js with npm from the repository root. Install the [pinned Python dependencies](app/requirements.txt) in a Python 3.13 environment. If the interpreter is outside PATH, pass its executable path after the script name.
+
+~~~sh
+npm install --prefix examples --no-save --no-package-lock --ignore-scripts --no-fund --no-audit @modelcontextprotocol/sdk@1.32.3
+node examples/compare.mjs
+~~~
+
+The [second client](examples/compare.mjs) starts a fresh demo-only stdio server. It reads the guide and prompt, compares both routes, checks the unlock, rejects a stale session and verifies that the town stayed unchanged. It also compares the returned building coordinates, stops, missed homes and service status with the [offline map](docs/route-lab.html). An intentional planner change requires reviewing the differences before updating the embedded sample. This tests two SDK implementations, not the reasoning quality of two AI models.
+
 ## Optional local replay
 
 Use two atlas data.json files for the same city containing bus stops only. The atlas format does not retain transport types. The first file supplies the residential cohort. The second supplies replacement stops. Optionally append minX minZ maxX maxZ in metres.

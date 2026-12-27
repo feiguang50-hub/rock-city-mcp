@@ -47,6 +47,7 @@ def main():
             ".md",
             ".yml",
             ".html",
+            ".mjs",
             ".svg",
             ".txt",
         } and path not in {".gitignore", ".gitattributes", "LICENSE"}:

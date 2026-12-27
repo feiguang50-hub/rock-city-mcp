@@ -68,11 +68,11 @@ async def test(paths):
 
                 assert (await call("review"))["flow"] == 93
                 status = await call("review", detail="plan")
-                assert status["traffic"]["samples"] == 1 and status["homes"] == 1
+                assert status["traffic"]["samples"] == 1 and status["homes"] == 8
                 assert (await call("health"))["loads"]["water_raw"]["percent"] is None
                 assert (await call("coverage"))["covered"] == 0
                 plan = await call("bus_plan", points=points, radius=40)
-                assert plan["projected"]["covered"] == 1 and len(plan["stops"]) == 3
+                assert plan["projected"]["covered"] == 5 and len(plan["stops"]) == 3
                 status = await call("bus_status", point=[0, 0])
                 assert (
                     not status["lines_unlocked"]
@@ -83,7 +83,7 @@ async def test(paths):
                 assert (await call("site_plan", asset=9, point=[0, 0]))["candidates"][0]["block"] == 8
                 assert (await call("zone_plan", box=[-1, -1, 1, 1]))["cells"] == 2
                 assert len((await call("chain_plan", points=points))["items"]) == 2
-                assert (await call("corridors"))["corridors"][0]["size"] == 3
+                assert (await call("corridors"))["corridors"][0]["size"] == 4
                 assert not (await call("shortcuts", center=[0, 0]))["suggestions"]
                 batch = await call("road_batch_preview", segments=[1, 2], target=99)
                 result = await call(
