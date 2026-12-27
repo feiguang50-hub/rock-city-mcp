@@ -3,11 +3,69 @@
 import unittest
 from unittest.mock import patch
 from math import pi
+import horizon
 import planning as p
 from assistant_tools import RoadBatches
 
 
 class Plans(unittest.TestCase):
+    def test_scenarios(self):
+        state = dict(
+            population=1000,
+            frame=10,
+            session="s",
+            power_raw=[80, 100],
+            water_raw=[0, 0],
+            sewage_raw=[20, 50],
+        )
+        svc = dict(primary=[150, 160], secondary=[40, 100])
+        first = horizon.project(state, svc, 2000, 20)
+        self.assertEqual(first["phases"][-1]["over"], ["power", "primary"])
+        self.assertEqual(first["limits"]["power"]["safe_population"], 1000)
+        self.assertIsNone(first["limits"]["water"]["safe_population"])
+        self.assertEqual(first["limits"]["primary"]["add_capacity"], 140)
+        later = dict(state, frame=15, power_raw=[60, 100])
+        self.assertEqual(
+            horizon.project(later, svc, 2000, 20, first["baseline"])["limits"]["power"]["add_capacity"],
+            100,
+        )
+        second = horizon.project(later, svc, 2000, 20, first["baseline"])
+        third = horizon.project(dict(later, frame=20), svc, 2000, 20, second["baseline"])
+        self.assertEqual(third["limits"]["power"]["add_capacity"], 100)
+        for prev in (first["baseline"], {}, dict(first["baseline"], session="other", frame=1)):
+            self.assertRaises(ValueError, horizon.project, state, svc, 2000, 20, prev)
+        self.assertRaises(ValueError, horizon.project, state, svc, 990, 20)
+        self.assertRaises(ValueError, horizon.project, state, svc, 2000, 41)
+
+    def test_storage(self):
+        first = {}
+        horizon.runway(first, None, "2030-01-01", [60, 100, 1])
+
+        def left(day, amount, capacity=100):
+            return horizon.runway({}, first, day, [amount, capacity, 1])["estimated_days_left"]
+
+        self.assertEqual(left("2030-01-11", 80), 10)
+        self.assertEqual(left("2030-01-03", 100), 0)
+        self.assertIsNone(left("2030-01-03", 80))
+        self.assertIsNone(left("2030-01-11", 55))
+        self.assertIsNone(left("2030-01-11", 80, 120))
+
+    def test_hold(self):
+        def read(cmd, *args):
+            if cmd == "blocks":
+                return dict(blocks=[[1, 2, [24, 16], 8, "00"], [3, 2, [28, 16], 8, "01"]])
+            return dict(
+                points=[[[x, z], 0, True, True, True, True, 0] for x, z in zip(args[::2], args[1::2])]
+            )
+
+        result = p.plots(read, [0, 0, 100, 100], "office", 12, [1])
+        self.assertEqual([a["block"] for a in result["items"]], [3])
+        roads = [[2, 4, 5, [-96, 0], [0, 0], 2, 96]]
+        exits = horizon.exits(read, roads, [], read("blocks")["blocks"])
+        self.assertIn(1, exits[0]["hold"])
+        roads[0][5] = 70
+        self.assertEqual(horizon.exits(read, roads, [], read("blocks")["blocks"]), [])
+
     def test_bounds(self):
         homes = [[1, "A", [0, 0], 1, 1, 0, "Residential"], [2, "A", [12, 5], 1, 1, 0, "Residential"]]
         self.assertEqual(p.coverage(homes, [], 10, None)["percent"], 0)

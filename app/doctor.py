@@ -25,7 +25,7 @@ async def check(mode, local=None):
         info = await client.initialize()
         assert "city_start" in info.instructions
         tools = {t.name: t for t in (await client.list_tools()).tools}
-        assert len(tools) == {"observe": 33, "play": 57, "focus": 17}[mode]
+        assert len(tools) == {"observe": 34, "play": 58, "focus": 18}[mode]
         size = len(
             json.dumps(
                 [t.model_dump(mode="json", exclude_none=True) for t in tools.values()],
@@ -34,7 +34,8 @@ async def check(mode, local=None):
             ).encode()
         )
         print(mode, "tool definitions UTF8 bytes", size)
-        assert "city_review" in tools
+        assert {"city_review", "city_horizon"} <= tools.keys()
+        assert tools["city_horizon"].annotations.readOnlyHint
         if mode != "focus":
             assert {"city_health", "city_bus_plan", "city_shortcuts", "city_corridors"} <= tools.keys()
         assert "city_state" in tools and "city_start" in tools

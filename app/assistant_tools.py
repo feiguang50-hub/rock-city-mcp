@@ -6,6 +6,7 @@ from time import monotonic
 from typing import Literal
 from pydantic import FiniteFloat
 import planning
+import horizon
 import background
 from city import request
 
@@ -19,6 +20,11 @@ def reader(session):
     if not session:
         raise ValueError("Use city_start session")
     return lambda *a: request(*a, expected=session)
+
+
+def city_horizon(session: str, target: int, reserve: int = 12, previous: dict | None = None) -> dict:
+    """Paused growth scenario. Target residents, reserve 0-40% unused utility capacity. Optional previous baseline from earlier city_horizon. Tracks peak per-capita rate across calls, school seats without reserve. Hold civic and exit blocks via city_zone_plan exclude. Sites and 96m exits are geometric leads only. Verify previews and city_watch traffic."""
+    return horizon.plan(reader(session), target, reserve, previous)
 
 
 def city_health(session: str) -> dict:
@@ -63,9 +69,11 @@ def city_site_plan(session: str, asset: int, point: Point, radius: int = 300) ->
     return planning.sites(reader(session), asset, point, radius)
 
 
-def city_zone_plan(session: str, box: Box, zone: Zone = "residential", cells: int = 96) -> dict:
-    """Select up to 16 serviced blocks by centre within [minX,minZ,maxX,maxZ]. Samples nearest 128. Whole masks may extend beyond box. Pass items to city_zone_batch."""
-    return planning.plots(reader(session), box, zone, cells)
+def city_zone_plan(
+    session: str, box: Box, zone: Zone = "residential", cells: int = 96, exclude: list[int] | None = None
+) -> dict:
+    """Select up to 16 serviced blocks by centre within [minX,minZ,maxX,maxZ]. Skip reserved block IDs via exclude. Samples nearest 128. Whole masks may extend beyond box. Pass items to city_zone_batch."""
+    return planning.plots(reader(session), box, zone, cells, exclude)
 
 
 def city_chain_plan(session: str, points: list[Point], kind: Line = "road") -> dict:
@@ -153,6 +161,7 @@ def city_greenways(session: str, center: Point, radius: int = 500) -> dict:
 
 
 READS = (
+    city_horizon,
     city_greenways,
     city_bus_status,
     city_health,

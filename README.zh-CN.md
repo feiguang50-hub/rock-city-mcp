@@ -1,10 +1,16 @@
-# Rock City MCP 1.3.0-beta.3 ｜ 都市天际线一代
+# Rock City MCP 1.3.0-beta.4 ｜ 都市天际线一代
 
 Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 和固定版本的 MCP 依赖。无需另外安装 Python、联网下载依赖或提供模型密钥。游戏、DLC、存档和 AI 客户端需自备。服务通过本机标准输入输出通信，不监听网络端口。只适用于能在游戏所在 Windows 用户下启动本地 stdio 服务的客户端。
 
-## Beta 3 使用建议
+## Beta 4 长期规划
 
-- 初次查看选 observe，经营已有城市的道路和景观可选 focus。focus 有写入权限，只暴露 17 项工具。需要新建道路、铺管、调预算或开公交线路时用 play。各配置只启用一份。
+暂停后调用 `city_horizon(session,target=15000)`。每轮推进后把上次返回的 baseline 原样传给 previous，工具会保留各项人均需求峰值，按人口阶段估算水、电、排污与学位缺口。水电排污默认预留 12%，学位按预计人数计算。容量为当前值，天气、预算和人口结构都会影响结果。两次观测相隔至少 7 个游戏日且库容相同时，按填埋净增量估算剩余天数。转运会影响估计，空值表示数据不足或没有净增长。
+
+把 exclude 交给游玩模式的 city_zone_plan，可跳过选中的公共用地和道路出口。预留仅对这次选地生效。出口按现有建筑、道路节点和地块归属筛选，施工前还需预览。候选公共用地不保证能放下指定设施。
+
+## 使用建议
+
+- 初次查看选 observe，经营已有城市的道路和景观可选 focus。focus 有写入权限，只暴露 18 项工具。需要新建道路、铺管、调预算或开公交线路时用 play。各配置只启用一份。
 - 日常查询用 city_review。暂停时加 detail="plan" 查看绿化、站点和公园覆盖。单次快照不会建议扩容。
 - 采样用 city_watch，传入当前 session、seconds=24、wait=true、report="plan"。改造后先等车流恢复，再用相同参数复测。只需简短结果则用 report="pulse"。工具内部仍会向游戏发出多次读取。
 - 持续高密度指至少 3 个不同帧的样本中有三分之二或以上密度达到 70。推荐排除已绿化路段、受保护道路和站点附近路段。观察均值与高密度总长，防止拥堵转移。密度不能直接换算成通勤时间。
@@ -24,7 +30,7 @@ Windows x64 便携版，随附 Rock City Bridge 4.5、源码、CPython 3.13.12 �
 2. 在工具包目录运行 setup.cmd，生成 config 下的绝对路径配置并自检。移动目录后重做此步，并同步更新客户端中的路径。游戏未载入时 ready=false 属正常现象，工具数量和握手仍可测试。若窗口关闭过快，在终端运行 .\setup.cmd 查看输出。
 3. 选一个模式，将对应配置中的 rockcity 项合入客户端现有的本地 MCP 配置，不要覆盖其他服务。重新加载 MCP。客户端自动启动服务，无需手动启动后台程序。
 
-| 客户端接受的格式 | 只读 33 项 | 专注 17 项 | 游玩 57 项 |
+| 客户端接受的格式 | 只读 34 项 | 专注 18 项 | 游玩 58 项 |
 |---|---|---|---|
 | mcpServers JSON，例如 Claude Desktop、Cursor 类配置 | config/observe.json | config/focus.json | config/play.json |
 | mcp_servers TOML，例如 Codex | config/observe.toml | config/focus.toml | config/play.toml |

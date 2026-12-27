@@ -25,13 +25,13 @@ city_budgets city_tiles city_lines city_bus_stops city_district_plan city_waste 
 GUIDE = (ROOT / "PLAYBOOK.md").read_text(encoding="utf-8-sig")
 FOCUS = "--focus" in sys.argv and not READ_ONLY
 MODE = "observe" if READ_ONLY else "focus" if FOCUS else "play"
-FOCUS_TOOLS = set("""city_start city_state city_review city_watch city_map city_nearby city_pause
+FOCUS_TOOLS = set("""city_start city_state city_horizon city_review city_watch city_map city_nearby city_pause
 city_road_info city_road_types city_road_batch_preview city_road_batch_apply city_save_as city_save_status
 city_service_preview city_build_apply city_bus_status city_coverage""".split())
 if FOCUS:
-    GUIDE = """Call city_start, verify city and pause. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts.
+    GUIDE = """Call city_start, verify city and pause. Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts.
 Density >=70 in at least two thirds of observations indicates sustained load, not delay. Park gains count homes within 250 m, not walking paths.
-Checkpoint via city_save_as. Preview one group via city_road_batch_preview(segments,target), inspect price, commit once with city_road_batch_apply. Check stop, uncertain and new IDs.
+Checkpoint via city_save_as. Preview one group via city_road_batch_preview(segments,target), inspect price, commit once with city_road_batch_apply(ticket,max_cents=total_cents). Check stop, uncertain and new IDs.
 For parks use city_service_preview(asset,block,offset) then city_build_apply. Inspect the site on city_map. After upgrades let traffic settle before repeating an equal window. Never replay ambiguous writes. Use city_save_status for saves and city_review for brief updates. Switch to play for other construction."""
 
 mcp = FastMCP(
@@ -85,7 +85,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.3.0-beta.3",
+        package="1.3.0-beta.4",
         bridge="4.5",
         mode=MODE,
         standard_mod_path_exists=installed.is_file(),

@@ -184,13 +184,14 @@ def sites(read, asset, point, radius):
     )
 
 
-def plots(read, box, zone, cells):
+def plots(read, box, zone, cells, exclude=None):
+    held=set(exclude or ())
     check_box(box)
     if not 1 <= cells <= 512:
         raise ValueError("Use 1-512 cells")
     center = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
     rows = sorted(
-        (r for r in read("blocks")["blocks"] if inside(r[2], box) and r[4]),
+        (r for r in read("blocks")["blocks"] if r[0] not in held and inside(r[2], box) and r[4]),
         key=lambda r: dist(center, r[2]),
     )[:128]
     items, total = [], 0
