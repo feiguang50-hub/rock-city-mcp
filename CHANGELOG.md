@@ -1,6 +1,11 @@
 # Changes
 
-## Unreleased · 1.5.0.dev6
+## Unreleased · 1.5.0.dev7
+
+- Compare direct and street distances from a point to homes, workplaces and bus stops with city_nearby.
+- Pass a destination to city_bus_plan or a single-line city_bus_status. Check both walks combined and compare outward and return rides.
+
+## 1.5.0.dev6
 
 - Pause before city_shortcuts. The planner now uses street centrelines, explains blocked links and checks one bend between dead ends. It samples terrain, flags power crossings and optionally estimates waste access.
 - Inspect a built chain via city_chain_plan with inspect=true. Trace physical pieces by shared nodes, including automatic splits.

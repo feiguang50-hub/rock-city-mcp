@@ -66,6 +66,8 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 
 暂停后可以用 `city_bus_plan(metric="street", points=..., compare_points=...)` 对比两条新线的绕行和换乘。用 `city_bus_status(line=[1,2])` 查看现有线路的派车、乘客均值和独有覆盖。传入单个线路号可以逐站看绕行。一次[五站短环线试运营](docs/field-report.md#a-short-school-loop)让 41 栋住宅进入 250 米范围，居民乘客均值从第三轮的 2 升到第六轮的 8，仍低于其余五条线路。
 
+如果目标是让人坐车去商店或学校，先用 `city_nearby(point=[x,z], metric="street", radius=400)` 看附近住宅和公交站沿街有多远。再给 `city_bus_plan` 传入 `destination=[x,z]`、`metric="street"` 和 `radius=250`。每次出行，从家走到车站和下车走到目的地两段路合计不能超过 250 米。开通后用 `city_bus_status(line=7, destination=[x,z], radius=250)` 复查。[实测](docs/field-report.md#getting-to-a-shop)中有 112 栋住宅符合条件，第八轮检查时居民乘客均值却只有 5。
+
 查两条路为什么没接上时，暂停后用 `city_shortcuts(center=[x,z], radius=240, waste=true)`。工具会标出直连时挡路的建筑，并尝试沿两条尽头路的方向转弯。看地形采样、跨越的电线和预计缩短收运距离的建筑数。施工后用 `city_chain_plan(points=原折点, kind="trees", inspect=true)` 顺着节点逐段核对。一次[东侧工业区实测](docs/field-report.md#joining-two-dead-ends)里，两笔施工回执对应五段林荫路。
 
 主分支的 Bridge 4.7 增加实验性车辆采样。先看 `city_start` 的 `vehicle_motion`。开启时，`city_watch(wait=true, seconds=24, report="plan")` 会分别记录公交停站、其他车辆近乎静止及两者同时出现的次数。4.6 仍可用道路密度和站位比较。

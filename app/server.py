@@ -116,7 +116,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.5.0.dev6",
+        package="1.5.0.dev7",
         bridge="4.7",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),
@@ -749,14 +749,25 @@ def city_map(
 
 
 @expose
-def city_nearby(session: str, point: Point, radius: int = 200) -> dict:
-    """Nearby buildings, roads, alerts, free cells, point utilities and stop proximity. Radius 10-2000 m. Geometric distances, not travel times."""
+def city_nearby(
+    session: str, point: Point, radius: int = 200, metric: Literal["direct", "street"] = "direct"
+) -> dict:
+    """Geometric surroundings, alerts and utilities within 10-2000 m. While paused use street to add bus and building access along streets, including beyond the local map."""
     with control:
         if not 10 <= radius <= 2000:
             raise ValueError("Use 10-2000m")
-        d = atlas.capture(session, point, max(120, radius * 2))
+        d = atlas.capture(session, point, max(120, radius * 2), all_roads=metric == "street")
         result = atlas.nearby(d, point, radius)
+        if metric == "street":
+            import access
+
+            if not d["paused_capture"]:
+                raise ValueError("Street comparisons require a paused city")
+            network = access.Streets(access.live_edges(d["roads"], d["details"]))
+            result["access"] = access.place(network, point, d["buildings"], d["lines"], radius)
         result["survey"] = request("survey", *(f"{v:.2f}" for v in point), expected=session)["points"][0]
+        if metric == "street":
+            planning.verify_frame(assistants.reader(session), result["frame"])
         return result
 
 

@@ -129,3 +129,25 @@ We replayed the pre-construction data with the waste option and compared the res
 | After, third | 91.8% | 1,411 m | 0 |
 
 All five new segments registered traffic in each check. The population increased from 22,164 at construction to 22,359. Traffic and service demand change during play, so these short samples cannot isolate the effect of this street. An abandoned shop elsewhere still had a customer shortage warning.
+
+## Getting to a shop
+
+At 22,359 residents we inspected an abandoned shop with a customer shortage warning. A 400 m circle contained 79 residential buildings and two bus stops. The street estimate found none of either. The nearest home was about 900 m away along streets and the nearest bus stop was 976 m away. Buildings occupied the gaps between parallel streets. We tried serving the block by bus in a separate save.
+
+We compared four loops while paused. The walking budget was 250 m per journey, including both the walk from home to a stop and the walk from a stop to the shop. All four proposals put a stop 49 m from the site. The second column counts homes newly within 250 m of any stop. The third counts homes beyond walking range of the shop that could reach it on the proposed line.
+
+| Proposal | New stop coverage | One ride to the shop | Highest density at a proposed stop |
+|---|---:|---:|---:|
+| Short loop, 13 stops | 26 | 61 | 66 |
+| Short loop, 14 stops | 32 | 58 | 66 |
+| Southern loop, 14 stops | 32 | 112 | 50 |
+| Southern loop, 13 stops | 32 | 112 | 61 |
+
+We chose the 14-stop southern loop because it reached more homes and had less traffic at the proposed stops. All 14 stops matched the preview, the six original lines kept their stops and the game dispatched 17 buses. The same street calculation after opening still returned 112 homes. The route estimate uses stop order but omits turn restrictions, waits and actual vehicle paths.
+
+| Consecutive 18 s windows at speed 3 | Resident passenger averages | Mean traffic flow by window |
+|---|---|---|
+| 1–4 | 0, 0, 0, 0 | 92.2%, 89.3%, 87.1%, 88.5% |
+| 5–8 | 2, 3, 3, 5 | 90.9%, 91.2%, 90.7%, 89.3% |
+
+By the end of the first window, a different store with a new building ID occupied the same site. The line still reported zero passengers. We cannot credit the bus with the redevelopment or tell where passengers got off. By the eighth check the other six lines reported 21–180 resident passengers each. We kept the new route in the trial save. A count of buildings in reach says little about how many people will ride.

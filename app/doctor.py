@@ -140,8 +140,10 @@ async def check_demo(client, tools, verbose=False):
         "bus_plan",
         points=[[0, 0], [100, 0], [100, 100]],
         compare_points=[[0, 0], [100, 100], [0, 100]],
-        radius=40, metric="street",
+        radius=40, metric="street", destination=[100, 0],
     )
+    assert street_plan["destination"]["via_line"] == 3
+    assert street_plan["comparison"]["destination"]["via_line"] == 0
     assert street_plan["streets"]["loop_m"] == 400
     assert street_plan["newly_covered"] == 4
     assert street_plan["comparison"]["newly_covered"] == 6

@@ -55,6 +55,8 @@ A different test found 56 homes that would lose their stop on line 1 within 400 
 
 To compare new loops, use `city_bus_plan(metric="street", points=..., compare_points=...)` while paused. For existing routes, try `city_bus_status(line=[1,2])` with the current session. A [five-stop trial](docs/field-report.md#a-short-school-loop) added 41 homes within 250 m, but the resident passenger average rose from two at the third check to just eight at the sixth.
 
+To see which route comes close to a particular shop, add `destination=[x,z]` to the street comparison. The walks from home to the first stop and from the last stop to the shop must fit within the same radius. [The demo](docs/challenges.md) includes a case where the route with fewer nearby homes serves more homes going to the shop. In a [live trial](docs/field-report.md#getting-to-a-shop), the planner counted 112 homes in reach. After eight checks the new line reported just five resident passengers on average.
+
 ## What fit on a school street
 
 The regular park needed nine cells of frontage. A dog park needed five. After the smaller park opened, 60 more residential buildings were within an estimated 400 m along streets. The [live test](docs/field-report.md#testing-a-smaller-park-in-the-game) includes the cost, the activation delay and what happened to traffic.

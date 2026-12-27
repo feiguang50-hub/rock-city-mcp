@@ -23,6 +23,8 @@ Both proposals retain the existing network. `projected` describes A, `comparison
 
 **Follow-up on main** · Repeat the comparison with `"metric": "street"`. Home 3 is 32 m from the first stop in a straight line, but reaching the street takes 21 m and following it to the stop takes another 24 m. The 45 m estimate puts it outside both routes. A now covers four homes and B covers six. Switching to B still loses home 4 and gains 6, 7 and 8.
 
+**A different goal** · A shop is at [100,0]. Which route brings more homes to the shop with no more than 40 m of walking per journey? Keep the street metric and add `"destination": [100,0]`. One home can already walk there. Route A connects three more homes, while B connects none. The route that puts more homes near a bus stop misses the shop.
+
 ## 02 · The crowded avenue · observe
 
 > Inspect a busy corridor. Separate what you can infer from a single snapshot from what requires time samples. Suggest one way to preserve access to homes and parks. Do not change the city.

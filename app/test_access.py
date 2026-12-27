@@ -21,6 +21,35 @@ class Access(unittest.TestCase):
             ]
         )
 
+    def test_place_counts_entire_street_detours_and_only_buses(self):
+        buildings = [[1, "Home", [0, 50], 2, 2, 0, "Residential"]]
+        lines = [dict(type="Bus", stops=[[0, 50]]), dict(type="Train", stops=[[0, 0]])]
+        reach = access.place(self.net, [0, 0], buildings, lines, 100)["reach"]
+        self.assertEqual(reach["Residential"], dict(direct=1, street=0, nearest_street_m=450, no_estimate=0))
+        self.assertEqual(reach["Bus"], reach["Residential"])
+        self.assertIsNone(reach["Commercial"]["nearest_street_m"])
+        self.assertRaises(ValueError, access.place, self.net, [0, 900], buildings, lines, 100)
+
+    def test_destination_counts_both_walks_and_orders_loop(self):
+        points = [[0, 0], [200, 0], [0, 50]]
+        stops = [self.net.attach(p) for p in points]
+        homes = [self.net.attach(p) for p in [[0, -10], [0, -11], [190, 0], [900, 900]]]
+
+        def estimate(links, path):
+            streets = access.loop_lengths(self.net, links, path)
+            return access.destination_reach(self.net, homes, links, streets, [200, -10], 20)
+
+        trip = estimate(stops, points)
+        self.assertEqual(trip["walk_only"], 1)
+        self.assertEqual(trip["via_line"], 1)
+        self.assertEqual(trip["homes_without_path"], 1)
+        self.assertEqual((trip["median_out_m"], trip["median_back_m"]), (200, 700))
+        reverse = estimate(stops[::-1], points[::-1])
+        self.assertEqual((reverse["median_out_m"], reverse["median_back_m"]), (700, 200))
+        stops[2] = None
+        self.assertIsNone(estimate(stops, points)["via_line"])
+        self.assertRaises(ValueError, planning.bus_plan, None, points, 65, None, 40, destination=[0, 0])
+
     def test_same_segment_curves_and_lateral_offsets(self):
         graph = access.Streets([(1, 1, 2, [[0, 0], [80, 0], [80, 80]])])
         d = graph.distances([graph.attach((10, -10))])
@@ -121,6 +150,28 @@ class Access(unittest.TestCase):
             single = planning.bus_plan(read, route, 100, None, 40, metric="street")
             for key in ("stops", "snapped", "projected", "streets", "line_homes", "newly_covered"):
                 self.assertEqual(result[key], single[key])
+
+    def test_destination_on_existing_and_proposed_line(self):
+        from demo_city import DemoCity, alternate, points
+
+        demo = DemoCity()
+        demo.lines = [dict(type="Bus", number=3, stops=points, vehicles=1, residents=5,
+                           tourists=0, bus_waiting=0, bus_failed=0)]
+
+        def read(name, *args):
+            return demo.reply(name, *map(str, args))
+
+        target = [100, 0]
+        with patch.object(assistant_tools, "reader", return_value=read):
+            current = assistant_tools.city_bus_status("x", line=3, destination=target, radius=40)
+            default = assistant_tools.city_bus_status("x", line=3, destination=target)
+            self.assertEqual(default["destination"]["walk_budget_m"], 250)
+            self.assertRaises(ValueError, assistant_tools.city_bus_status, "x", line=[3], destination=target)
+        demo.lines = []
+        plans = planning.bus_plan(read, points, 160, None, 40, alternate, "street", target)
+        self.assertEqual(current["destination"], plans["destination"])
+        self.assertEqual(plans["destination"]["via_line"], 3)
+        self.assertEqual(plans["comparison"]["destination"]["via_line"], 0)
 
     def test_street_plan_requires_one_frame(self):
         from demo_city import DemoCity, points

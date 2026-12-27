@@ -16,7 +16,7 @@ def view(data,center=None,span=0):
     x,z=zip(*points)
     return round((min(x)+max(x))/2),round((min(z)+max(z))/2),max(600,math.ceil((max(max(x)-min(x),max(z)-min(z))+760)/100)*100)
 
-def capture(session,center=None,span=0,grid=0,detail=True,regional=False):
+def capture(session,center=None,span=0,grid=0,detail=True,regional=False,all_roads=False):
     def get(*a):return request(*a,expected=session)
     a=get('summary')
     s=a['state']
@@ -33,7 +33,7 @@ def capture(session,center=None,span=0,grid=0,detail=True,regional=False):
             if is_park(row[1]) and 'Active' in row[4].split(', ')
         ]
     if detail:
-        ids=[r[0] for r in d['roads'] if math.dist(r[3],(cx,cz))<w*.72+r[6] or not center]
+        ids=[r[0] for r in d['roads'] if all_roads or math.dist(r[3],(cx,cz))<w*.72+r[6] or not center]
         for i in range(0,len(ids),64):
             for r in get("roadinfo",*ids[i:i+64])['roads']:d['details'][r[0]]=r
     if grid:

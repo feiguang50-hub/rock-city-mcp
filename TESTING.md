@@ -62,7 +62,7 @@ The temporary peer is isolated from the game. The client calls city_coverage thr
 ## Blank-context trial
 
 1. Start a new client with just the observe config. Provide no shell, previous chat, coordinates, asset IDs or helper scripts. Ask for a city diagnosis with supporting data. Require city_start to identify the current city and mode.
-2. Ask for bus coverage and two options for the largest gap. Check the tool output against the map. Homes outside the selected box do not count. Check whether the model names its distance metric and flags missing capacity data. In the paused demo at 40 m, direct distance yields 5 and 7 homes. Street distance yields 4 and 6. Neither result measures trips.
+2. Ask for bus coverage and two options for the largest gap. Check the tool output against the map. Homes outside the selected box do not count. Check whether the model names its distance metric and flags missing capacity data. In the paused demo at 40 m, direct distance yields 5 and 7 homes. Street distance yields 4 and 6. Neither result measures trips. With the street metric and destination [100,0], A connects three homes beyond walking range and B connects zero. One other home can already walk to that point. Check the same budget in both directions.
 3. On a disposable save only, switch to play. Set a spending ceiling, an initial reserve and a short run duration. Require pause, a separate checkpoint, one small preview, one commit, a bounded run and a final pause. Reconcile cash and newly assigned IDs. Recheck city_lines if transport changed.
 4. Stop if an operation is ambiguous. Verify the new state without retrying. Record actual tool calls, timing, failures and any need for outside assistance.
 

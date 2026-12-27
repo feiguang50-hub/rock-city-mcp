@@ -92,10 +92,11 @@ def city_bus_plan(
     tolerance: int = 160,
     compare_points: list[Point] | None = None,
     metric: Literal["direct", "street"] = "direct",
+    destination: Point | None = None,
 ) -> dict:
-    """Snap 3-24 distinct loop points to free curbs. Omit closing point. Optionally compare_points for a second proposal on the same homes and existing stops. Default direct. While paused use street for street reach, potential transfers, stop densities and loop detours. Net is second minus first. No construction."""
+    """Snap 3-24 distinct loop points to free curbs. Omit closing point. Optionally compare_points for a second proposal on the same homes and existing stops. Default direct. While paused use street for street reach, potential transfers, stop densities and loop detours. With destination and street, radius limits both walks combined per trip. Net is second minus first. No construction."""
     try:
-        return planning.bus_plan(reader(session), points, tolerance, box, radius, compare_points, metric)
+        return planning.bus_plan(reader(session), points, tolerance, box, radius, compare_points, metric, destination)
     except RuntimeError as exc:
         if "Bus unavailable" not in str(exc):
             raise
@@ -138,9 +139,14 @@ def city_shortcuts(session: str, center: Point, radius: int = 400, waste: bool =
 
 
 def city_bus_status(
-    session: str, point: Point | None = None, radius: int = 500, line: int | list[int] | None = None
+    session: str, point: Point | None = None, radius: int | None = None, line: int | list[int] | None = None,
+    destination: Point | None = None,
 ) -> dict:
-    """Check unlock, depot lots near point and dispatch. Or pass one line number (detail) or a list of up to 12 (table) while paused to check passenger averages, routing flags, walk between stops and unique homes at 250/400 m. No construction."""
+    """Check unlock, depot lots near point and dispatch. Or pass one line number (detail) or a list of up to 12 (table) while paused to check passenger averages, routing flags, walk between stops and unique homes at 250/400 m. With a single line and destination, radius limits both walks combined (default 250 m, depot search 500 m)."""
+    if radius is None:
+        radius = 250 if destination is not None else 500
+    if destination is not None and (line is None or isinstance(line, list)):
+        raise ValueError("Use one bus line number for a destination")
     read = reader(session)
     if line is not None:
         import access
@@ -152,7 +158,7 @@ def city_bus_status(
         homes = [b[2] for b in read("footprints")["buildings"] if b[6] == "Residential"]
         network, _ = planning.street_network(read, read("roads")["segments"])
         planning.verify_frame(read, frame)
-        return access.line_review(network, buses, line, homes, frame)
+        return access.line_review(network, buses, line, homes, frame, destination, radius)
     svc = read("services")
     if "bus_unlocked" not in svc:
         raise ValueError("Use Bridge 4.5 to identify depots")

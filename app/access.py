@@ -248,7 +248,87 @@ def loop_lengths(network, links, points):
     )
 
 
-def line_review(network, buses, line, homes, frame):
+def place(network, point, buildings, lines, radius):
+    """Compare access from a point to the surrounding blocks and bus stops."""
+    here = network.attach(point)
+    if here is None:
+        raise ValueError("Point more than 64 m from a street. Use a point near the entrance.")
+    walk = network.distances([here])
+    result = {}
+    for use in ("Residential", "Commercial", "Industrial", "Office", "Bus"):
+        points = (
+            [p for line in lines if line["type"] == "Bus" for p in line["stops"]]
+            if use == "Bus" else [b[2] for b in buildings if b[6] == use]
+        )
+        distances = [walk(network.attach(p)) for p in points]
+        nearest = min(distances, default=inf)
+        result[use] = dict(
+            direct=sum(dist(point, p) <= radius for p in points),
+            street=sum(d <= radius for d in distances),
+            nearest_street_m=None if nearest == inf else round(nearest),
+            no_estimate=distances.count(inf),
+        )
+    return dict(
+        radius=radius, segment=here.segment, reach=result,
+        method="Building centres and bus stops. Undirected streets omit separate pedestrian paths, "
+        "highways and crossing rules. Counts do not imply occupancy or customer demand.",
+    )
+
+
+def destination_reach(network, homes, stops, streets, point, radius):
+    """One bus, ordered loop. Apply one walking budget to both ends of each journey."""
+    from statistics import median
+
+    if not 10 <= radius <= 2000:
+        raise ValueError("Use a 10-2000 m walking budget")
+    target = network.attach(point)
+    if target is None:
+        raise ValueError("Destination more than 64 m from a street")
+    walk = network.distances([target])
+    direct = [walk(h) for h in homes]
+    nearest = min((walk(s) for s in stops), default=inf)
+    result = dict(
+        point=point, walk_budget_m=radius, walk_only=sum(d <= radius for d in direct),
+        homes_without_path=direct.count(inf),
+        nearest_stop_m=None if nearest == inf else round(nearest),
+        method="Homes beyond walking range with one ride and combined walks within budget. "
+        "Shortest street estimate per direction in stop order. Other lines, waits, lane choice, "
+        "turn rules and ridership are not modelled.",
+    )
+    total = streets["loop_m"]
+    if not total or None in stops:
+        return dict(result, via_line=None, reason="Incomplete street loop")
+    offsets = [0]
+    for length in streets["leg_m"][:-1]:
+        offsets.append(offsets[-1] + length)
+    ends = [(j, d) for j, d in enumerate(map(walk, stops)) if d <= radius]
+    # Each home can use different stop pairs in the two directions.
+    best = {}
+    if ends:
+        for i, stop in enumerate(stops):
+            rides = [((offsets[j] - offsets[i]) % total, d) for j, d in ends if j != i]
+            if not rides:
+                continue
+            to_stop = network.distances([stop], limit=radius)
+            for key, h in enumerate(homes):
+                if not radius < direct[key] < inf:
+                    continue
+                first = to_stop(h)
+                if first > radius:
+                    continue
+                for out, last in rides:
+                    if out > 0 and first + last <= radius:
+                        a, b = best.get(key, (inf, inf))
+                        best[key] = min(a, out), min(b, total - out)
+    result.update(
+        via_line=len(best),
+        median_out_m=round(median(v[0] for v in best.values())) if best else None,
+        median_back_m=round(median(v[1] for v in best.values())) if best else None,
+    )
+    return result
+
+
+def line_review(network, buses, line, homes, frame, destination=None, radius=250):
     """Compare the stops on one current line with all the other bus stops."""
     batch = isinstance(line, list)
     numbers = line if batch else [line]
@@ -257,6 +337,13 @@ def line_review(network, buses, line, homes, frame):
     attached = [network.attach(p) for p in homes]
     stops = [[network.attach(p) for p in bus["stops"]] for bus in buses]
     reports = [_one_line(network, buses, stops, n, attached, frame) for n in numbers]
+    if destination is not None:
+        if batch:
+            raise ValueError("Choose a single bus number for destination access")
+        selected = next(i for i, bus in enumerate(buses) if bus["number"] == line)
+        reports[0]["destination"] = destination_reach(
+            network, attached, stops[selected], reports[0]["streets"], destination, radius
+        )
     if not batch:
         return reports[0]
     rows = []

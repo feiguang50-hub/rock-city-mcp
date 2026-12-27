@@ -247,9 +247,9 @@ def street_network(read, rows):
     return Streets(live_edges(rows, details)), details
 
 
-def _street_projections(plans, buildings, lines, box, radius, network, densities):
+def _street_projections(plans, buildings, lines, box, radius, network, densities, destination):
     """Reuse the graph and building projections for every proposed loop."""
-    from access import loop_lengths
+    from access import destination_reach, loop_lengths
 
     stops = [
         (line["number"], network.attach(p))
@@ -287,12 +287,18 @@ def _street_projections(plans, buildings, lines, box, radius, network, densities
             transfer_lines_120m=sorted({n for n, stop in stops if reach(stop) <= 120}),
             stop_density=[densities[s["segment"]] for s in plan["stops"]],
         )
+        if destination is not None:
+            plan["destination"] = destination_reach(
+                network, [link for _, _, link in homes], proposed, plan["streets"], destination, radius
+            )
         covered.append({i for d, i, _ in rows if d <= radius})
     return covered
 
 
-def bus_plan(read, points, tolerance, box, radius, compare_points=None, metric="direct"):
+def bus_plan(read, points, tolerance, box, radius, compare_points=None, metric="direct", destination=None):
     check_box(box)
+    if destination is not None and metric != "street":
+        raise ValueError("Destination access requires metric=street")
     if not 10 <= radius <= 2000:
         raise ValueError("Use a 10-2000 m service radius")
     routes = [points] if compare_points is None else [points, compare_points]
@@ -325,7 +331,7 @@ def bus_plan(read, points, tolerance, box, radius, compare_points=None, metric="
         verify_frame(read, frame)
         primary["frame"] = frame
         results = _street_projections(
-            plans, homes, lines, box, radius, network, {r[0]: r[5] for r in roads}
+            plans, homes, lines, box, radius, network, {r[0]: r[5] for r in roads}, destination
         )
     else:
         current = bus_points(lines)
