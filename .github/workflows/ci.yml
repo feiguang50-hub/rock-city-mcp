@@ -28,7 +28,7 @@ jobs:
           cache-dependency-path: app/requirements.txt
       - name: Source setup, isolated IPC, MCP modes and tutorial
         if: runner.os == 'Windows'
-        run: python bootstrap.py
+        run: .\setup.cmd
       - name: Test isolated mod installation and rollback
         if: runner.os == 'Windows'
         shell: powershell

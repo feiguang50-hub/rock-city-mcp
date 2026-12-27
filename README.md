@@ -38,6 +38,8 @@ Live play requires Windows x64, 64-bit Python 3.13, a local installation of the 
 py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 ~~~
 
+On Windows, `setup.cmd` is a shortcut for the same command and accepts the same arguments.
+
 1. Setup creates `.venv`, installs pinned dependencies, builds the mod, generates local settings and tests against an isolated profile. **Skip `--game` for demo only.** Live modes should report `ready=false` during setup.
 2. For live use, close the game and run `.\mod\deploy.ps1`. Enable **Rock City Bridge 4.6** in Content Manager, then load a city. Keep an independent save backup. [Installation and rollback](docs/setup.md).
 3. Merge one generated entry from `config/` into your client and reconnect. Use `.json` for `mcpServers`, `.toml` for Codex or `.vscode.json` for VS Code. Setup leaves existing client settings alone.

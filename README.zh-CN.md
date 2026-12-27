@@ -79,7 +79,7 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 
 ## 排障与边界
 
-- 看不到工具时检查路径、stdio 支持、客户端许可和 setup.cmd 输出。运行时可能需要 Windows 系统组件。普通网页聊天和仅能连接远程 HTTP 的客户端无法直接使用这个本地包。
+- 看不到工具时检查路径、stdio 支持、客户端许可和 bootstrap.py 输出。运行时可能需要 Windows 系统组件。普通网页聊天和仅能连接远程 HTTP 的客户端无法直接使用这个本地包。
 - ready=false 时核对是否进入城市、Mod 是否启用、游戏是否响应及版本。城市重载后重新获取 session。不要恢复其他城市的票据或编号。
 - 建造报价会替换旧票据。分批施工可能部分成功。失去响应后先检查账款、设施和路网。新建存档超时先调用 city_save_status。启动器、载入城市、部分弹窗和替换 DLL 仍可能需要人工处理。
 - 只读诊断可运行 .\.venv\Scripts\python.exe -B -X utf8 app\doctor.py。连接真实城市后可运行 .\.venv\Scripts\python.exe -B -X utf8 app\verify_live.py。离线回归测试分别运行 app\test_bridge.py 和 app\test_ipc.py，后者使用临时模拟城市。实际城市操作不可由模拟测试替代。

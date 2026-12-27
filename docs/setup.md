@@ -49,4 +49,4 @@ The default target is `%LOCALAPPDATA%\Colossal Order\Cities_Skylines\Addons\Mods
 - To undo, disable the mod, close the game and restore the preserved folder and matching server. For an earlier 4.5 build, `-Rollback` expects a trusted local `mod/backup-v45/RockCityBridge4.dll` and a recognized installation. The repository contains no DLLs.
 - To remove, disable the mod, close the game, move its folder outside Mods and remove only the rockcity entry from the client. Reverting the software cannot undo construction. Load your earlier save for that.
 
-The root CMD wrappers are for a separately staged portable kit. The source path uses Python and PowerShell.
+In a source checkout, setup.cmd runs bootstrap.py and accepts the same --game option. After setup, check.cmd runs the offline checks. In a separately staged portable kit both commands use its bundled runtime.
