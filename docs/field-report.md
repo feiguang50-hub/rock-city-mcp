@@ -75,3 +75,24 @@ At 20,694 residents we paused and used the development server with Bridge 4.6 in
 Five candidate curbs were on adjacent, roughly aligned streets. Their density readings ranged from 72 to 88. Moving the twelfth stop of line 2 to one candidate would gain four homes and lose none at 400 m. At 250 m it would gain seven but lose fourteen. A different move on line 1 would trade four homes for four others at 250 m, hiding the change in the net count.
 
 We kept all stops. Proximity to another line does not guarantee the same destination or service frequency. Neither these street estimates nor the density data show that a bus caused a queue. Vehicle sampling in Bridge 4.7 was not part of this run.
+
+We checked the same stops again, counting only alternatives on the original line. Removing line 1's twelfth stop would leave 56 homes without line 1 within 400 m. All 56 still had another bus line nearby. Use the `same_line` counts to see this loss.
+
+## A short school loop
+
+We tried a new five-stop bus loop serving two schools in a separate save. A first proposal elsewhere in the city would have added 65 homes at 250 m but included two long detours. One pair of stops was only 146 m apart in a straight line and about 1,791 m apart along streets.
+
+The school loop had no such gaps. It passed near two other lines. Before dispatch we estimated that it would bring 41 additional homes within 250 m. With all five stops in place, the street estimate went from 965 to 1,006 out of 1,154 residential buildings. At 400 m the gain was just five. Both counts use the same model as the forecast.
+
+| Consecutive 24 s windows at speed 3 | Vehicles | Resident passenger average | Mean traffic flow | Waste alerts at end |
+|---|---:|---:|---:|---:|
+| 1 | 4 | 0 | 91.0% | 4 |
+| 2 | 4 | 1 | 88.8% | 3 |
+| 3 | 4 | 2 | 89.8% | 1 |
+| 4 | 4 | 4 | 90.1% | 2 |
+| 5 | 4 | 8 | 92.0% | 1 |
+| 6 | 4 | 8 | 91.9% | 1 |
+
+The game reported no failed paths. Even the most distant two stops were only an estimated 394 m apart on foot, compared with 939–3,429 m on the other five lines. Walking may be competitive. The last reading was eight, compared with 44–202 on the established lines. The new line had less time to accumulate passengers. We kept the experiment separate. The six samples show neither a long-term ridership trend nor a traffic benefit.
+
+To check your own routes, pause and call `city_bus_status` with the session and a list of line numbers. For a closer look, pass one number. Each leg follows the shortest undirected street path between consecutive stops, including the return to the first. The tool flags legs more than twice as long as the straight distance with at least 250 m of extra travel. The estimate excludes free-standing footpaths, turn rules and actual vehicle routes.

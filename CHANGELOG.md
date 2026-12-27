@@ -1,6 +1,12 @@
 # Changes
 
-## Unreleased · 1.5.0.dev3
+## Unreleased · 1.5.0.dev4
+
+- Compare proposed bus loops on paused streets. Check detours, transfer opportunities and the longest walk between stops before quoting a route.
+- Separate same-line losses from all-bus losses when reviewing a stop move.
+- Check passenger averages and unique residential reach for one line or compare up to twelve in a single call.
+
+## 1.5.0.dev3
 
 - Compare removing one bus stop with moving it to a nearby aligned curb. Report gains and losses at two radii from one paused observation.
 - Add experimental per-road vehicle counts to plan reports on Bridge 4.7. The server still supports 4.6, where these fields are absent.

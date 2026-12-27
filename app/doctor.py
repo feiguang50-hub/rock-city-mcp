@@ -136,6 +136,15 @@ async def check_demo(client, tools, verbose=False):
         compare_points=[[0, 0], [100, 100], [0, 100]],
         radius=40,
     )
+    street_plan = await call(
+        "bus_plan",
+        points=[[0, 0], [100, 0], [100, 100]],
+        compare_points=[[0, 0], [100, 100], [0, 100]],
+        radius=40, metric="street",
+    )
+    assert street_plan["streets"]["loop_m"] == 400
+    assert street_plan["newly_covered"] == 4
+    assert street_plan["comparison"]["newly_covered"] == 6
     other = plan["comparison"]
     assert current == plan["before"]
     assert plan["difference"] == {

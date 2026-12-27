@@ -18,6 +18,8 @@ Compare equal windows after settling. Use both mean_flow and dense_m. Fewer than
 
 ## Quick checks for new cities
 
+- When paused, pass line=[1,2] to city_bus_status for a compact comparison or line=1 for detail. Use actual bus numbers. Unique reach counts homes with no other bus line in range. Inspect same_line losses in city_coverage(metric="street", stop=[1,2]) before moving the second stop of line 1.
+- In city_bus_plan use metric="street" to check both alternatives against one paused road network. Inspect null legs, detours and max_walk_m. A very short walk between even the most distant stops can mean little reason to ride. Check transfers and destinations, then monitor passenger averages after dispatch.
 - Before bus planning call city_bus_status. If depot_buildable is true and no depot exists, pass a point on a connected service street even if lines_unlocked is false. Inspect sites and price, quote via city_service_preview and commit once via city_build_apply. Recheck active_depot, paths, vehicle counts and actual passengers after simulation. Avoid adding excess buses to a busy corridor.
 - For a bus stop, use city_coverage(metric="street", stop=[line number, 1-based ordinal]) without a box. Inspect lost and gained homes separately at both radii. A curb candidate has no route guarantee. This comparison cannot move a stop.
 - On Bridge 4.7 check traffic.motion in a plan report. Look at unmatched observations before interpreting a low count. Compare cluster_frames (three or more near-stationary non-buses) with dwell_frames (a stopped line bus near a stop). both_frames shows overlap only. Nearby line and stop numbers are inferred by proximity. Avoid inferring causality from density or overlap.

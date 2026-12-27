@@ -61,6 +61,10 @@ py -3.13 bootstrap.py --game "X:\SteamLibrary\steamapps\common\Cities_Skylines"
 
 暂停后调用 `city_coverage(metric="street", stop=[2,12])`，表示查看 2 路第 12 站。站序从 1 开始。工具分别计算撤站及移到相邻路段后，两种距离下新增和失去覆盖的住宅。它不改动线路。实测一个候选位置在 400 米范围多覆盖 4 栋住宅，却让 14 栋失去 250 米内的近站。[查看站点比较](docs/field-report.md#should-we-move-a-busy-stop)。
 
+移站前还要看 `same_line`。实测中，1 路第 12 站如果撤掉，56 栋住宅会失去 400 米内的 1 路站点。只看附近有没有其他公交，损失会显示为零。
+
+暂停后可以用 `city_bus_plan(metric="street", points=..., compare_points=...)` 对比两条新线的绕行和换乘。用 `city_bus_status(line=[1,2])` 查看现有线路的派车、乘客均值和独有覆盖。传入单个线路号可以逐站看绕行。一次[五站短环线试运营](docs/field-report.md#a-short-school-loop)让 41 栋住宅进入 250 米范围，居民乘客均值从第三轮的 2 升到第六轮的 8，仍低于其余五条线路。
+
 主分支的 Bridge 4.7 增加实验性车辆采样。先看 `city_start` 的 `vehicle_motion`。开启时，`city_watch(wait=true, seconds=24, report="plan")` 会分别记录公交停站、其他车辆近乎静止及两者同时出现的次数。4.6 仍可用道路密度和站位比较。
 
 ## 道路与市政功能

@@ -47,6 +47,10 @@ To check a proposed stop move, add `stop=[2,12]` for the twelfth stop on line 2.
 
 The current server can still use Bridge 4.6. The new 4.7 mod adds experimental vehicle observations to the plan report. Check `city_start.vehicle_motion` before relying on that field.
 
+A different test found 56 homes that would lose their stop on line 1 within 400 m. Every one still had a nearby stop on another line. Look at `same_line` before moving a stop.
+
+To compare new loops, use `city_bus_plan(metric="street", points=..., compare_points=...)` while paused. For existing routes, try `city_bus_status(line=[1,2])` with the current session. A [five-stop trial](docs/field-report.md#a-short-school-loop) added 41 homes within 250 m, but the resident passenger average rose from two at the third check to just eight at the sixth.
+
 ## What fit on a school street
 
 The regular park needed nine cells of frontage. A dog park needed five. After the smaller park opened, 60 more residential buildings were within an estimated 400 m along streets. The [live test](docs/field-report.md#testing-a-smaller-park-in-the-game) includes the cost, the activation delay and what happened to traffic.

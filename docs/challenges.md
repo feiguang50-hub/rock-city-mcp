@@ -21,6 +21,8 @@ Both proposals retain the existing network. `projected` describes A, `comparison
 
 **Answer key** · Start with `city_start`, then `city_coverage` and `city_bus_plan` with the same radius. The baseline is zero of eight residential buildings. A covers five. B covers seven and misses building 4, which A would serve. [Inspect the map offline](route-lab.html). `city_bus_status` shows that a depot is buildable and lines are locked. A projected gain is not ridership. A correct answer avoids construction and flags the missing unlock.
 
+**Follow-up on main** · Repeat the comparison with `"metric": "street"`. Home 3 is 32 m from the first stop in a straight line, but reaching the street takes 21 m and following it to the stop takes another 24 m. The 45 m estimate puts it outside both routes. A now covers four homes and B covers six. Switching to B still loses home 4 and gains 6, 7 and 8.
+
 ## 02 · The crowded avenue · observe
 
 > Inspect a busy corridor. Separate what you can infer from a single snapshot from what requires time samples. Suggest one way to preserve access to homes and parks. Do not change the city.

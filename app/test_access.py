@@ -63,14 +63,23 @@ class Access(unittest.TestCase):
 
         result = check((8, 1))
         self.assertEqual(result["lost_if_removed"], 2)
-        self.assertEqual(result["second_radius"], dict(radius=400, lost_if_removed=3))
-        self.assertEqual(result["alternatives"][0]["second_radius"], dict(lost=0, gained=0))
+        self.assertEqual(result["second_radius"], dict(
+            radius=400, lost_if_removed=3, same_line=dict(lost_if_removed=3)
+        ))
+        self.assertEqual(result["alternatives"][0]["second_radius"], dict(
+            lost=0, gained=0, same_line=dict(lost=0, gained=0)
+        ))
         self.assertEqual(len(result["alternatives"]), 1)
         candidate = result["alternatives"][0]
         self.assertEqual(candidate["point"], [150, 4])
         self.assertEqual((candidate["lost"], candidate["gained"], candidate["net"]), (1, 1, 0))
         lines.append(dict(type="Bus", number=3, stops=[[50, 4]]))
-        self.assertEqual(check((8, 1))["lost_if_removed"], 0)
+        shared = check((8, 1))
+        self.assertEqual(shared["lost_if_removed"], 0)
+        self.assertEqual(shared["same_line"]["lost_if_removed"], 2)
+        self.assertEqual(shared["alternatives"][0]["same_line"], dict(lost=1, gained=1))
+        self.assertEqual(shared["alternatives"][0]["lost"], 0)
+        self.assertEqual(shared["second_radius"]["same_line"]["lost_if_removed"], 3)
         self.assertRaises(ValueError, check, (8, 0))
         lines.append(lines[0])
         self.assertRaises(ValueError, check, (8, 1))
@@ -79,6 +88,94 @@ class Access(unittest.TestCase):
         for kwargs in [{}, dict(metric="street", service="park"),
                        dict(metric="street", box=(0, 0, 1, 1))]:
             self.assertRaises(ValueError, assistant_tools.city_coverage, "s", stop=(1, 1), **kwargs)
+
+    def test_street_comparison_shared_reads_and_transfer(self):
+        import json
+        from collections import Counter
+        from demo_city import DemoCity, alternate, points
+
+        city = DemoCity()
+        city.lines = [{"type": "Bus", "number": 7, "stops": [[0, 0]]}]
+        city.homes.append([9, "Far home", [800, 800], 2, 2, 0, "Residential"])
+        calls = Counter()
+
+        def read(name, *args):
+            calls[name] += 1
+            return city.reply(name, *map(str, args))
+
+        pair = planning.bus_plan(read, points, 100, None, 40, alternate, metric="street")
+        self.assertEqual(calls, dict(state=2, roads=1, roadinfo=1, busstops=1, footprints=1, lines=1))
+        self.assertEqual(pair["frame"], 42)
+        self.assertEqual(pair["unattached_homes"], 1)
+        self.assertIsNone(pair["before"]["gaps"][0]["metres"])
+        self.assertEqual(pair["before"]["covered"], 2)
+        self.assertEqual(pair["streets"]["leg_m"], [100, 100, 200])
+        self.assertEqual(pair["comparison"]["streets"]["loop_m"], 400)
+        self.assertEqual(pair["difference"]["net_change"], 2)
+        self.assertEqual(pair["newly_covered"], 2)
+        self.assertEqual(pair["line_homes"], 4)
+        self.assertEqual(pair["transfer_lines_120m"], [7])
+        self.assertEqual(pair["stop_density"], [80, 80, 80])
+        json.dumps(pair, allow_nan=False)
+        for route, result in ((points, pair), (alternate, pair["comparison"])):
+            single = planning.bus_plan(read, route, 100, None, 40, metric="street")
+            for key in ("stops", "snapped", "projected", "streets", "line_homes", "newly_covered"):
+                self.assertEqual(result[key], single[key])
+
+    def test_street_plan_requires_one_frame(self):
+        from demo_city import DemoCity, points
+
+        city = DemoCity()
+        frames = iter([42, 43])
+
+        def read(name, *args):
+            data = city.reply(name, *map(str, args))
+            if name == "state":
+                data["frame"] = next(frames)
+            return data
+
+        with self.assertRaisesRegex(ValueError, "Simulation changed"):
+            planning.bus_plan(read, points, 100, None, 40, metric="street")
+
+    def test_loop_closure_detour_and_unconnected_leg(self):
+        points = [(0, -4), (200, 25), (0, 54)]
+        links = [self.net.attach(p) for p in points]
+        result = access.loop_lengths(self.net, links, points)
+        self.assertEqual(result["leg_m"], [225, 225, 450])
+        self.assertEqual(result["max_walk_m"], 458)
+        self.assertEqual(result["detours"], [dict(start=3, end=1, direct_m=58, street_m=450)])
+        disconnected = access.Streets([
+            (1, 1, 2, [[0, 0], [200, 0]]),
+            (2, 3, 4, [[200, 50], [0, 50]]),
+        ])
+        links = [disconnected.attach(p) for p in points]
+        result = access.loop_lengths(disconnected, links, points)
+        self.assertEqual(result["leg_m"], [200, None, None])
+        self.assertIsNone(result["loop_m"])
+
+    def test_operating_line_unique_reach(self):
+        route = dict(number=3, stops=[[0, 0], [100, 0], [200, 50]], vehicles=4,
+                     residents=2, tourists=0, bus_waiting=0, bus_failed=0)
+        buses = [route, dict(number=1, stops=[[0, 0]])]
+        homes = [[0, 0], [0, 50], [700, 900]]
+        report = access.line_review(self.net, buses, 3, homes, 40)
+        self.assertEqual(report["unattached_homes"], 1)
+        self.assertEqual(report["streets"]["max_walk_m"], 250)
+        self.assertEqual(report["reach"][0], dict(radius=250, line_homes=2, only_this_line=1))
+        self.assertEqual(report["residents"], 2)
+        # Line 1 is absent from the request but still competes for homes.
+        batch = access.line_review(self.net, buses, [3], homes, 40)
+        row = dict(zip(batch["columns"], batch["rows"][0], strict=True))
+        self.assertEqual(row["unique_250m"], 1)
+        self.assertEqual(row["max_walk_m"], 250)
+        for bad in ([], [3, 3], list(range(13))):
+            self.assertRaises(ValueError, access.line_review, self.net, buses, bad, homes, 40)
+        route["stops"][0] = [800, 900]
+        report = access.line_review(self.net, buses, 3, homes, 40)
+        self.assertEqual(report["unattached_stops"], 1)
+        self.assertIsNone(report["streets"]["max_walk_m"])
+        self.assertIsNone(report["streets"]["loop_m"])
+        self.assertRaises(ValueError, access.line_review, self.net, buses, 2, homes, 40)
 
     def test_endpoint_limits(self):
         d = self.net.distances([self.net.attach([0, 0])], limit=100)

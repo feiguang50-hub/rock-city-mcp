@@ -3,7 +3,7 @@
 from bisect import bisect_left
 from collections import Counter
 from heapq import heappop, heappush, nlargest, nsmallest
-from math import cos, dist, sin
+from math import cos, dist, inf, sin
 from statistics import mean
 
 
@@ -117,12 +117,12 @@ def _home_distances(buildings, stops, box):
 
 
 def _coverage(rows, radius, destinations):
-    distances = [d for d, _, _ in rows if d is not None]
+    distances = [d for d, _, _ in rows if d is not None and d != inf]
     count = sum(d <= radius for d in distances)
     outside = (row for row in rows if row[0] is None or row[0] > radius)
     gaps = [
-        dict(building=i, point=p, metres=round(d, 1) if d is not None else None)
-        for d, i, p in nlargest(8, outside)
+        dict(building=i, point=p, metres=round(d, 1) if d is not None and d != inf else None)
+        for d, i, p in nlargest(8, outside, key=lambda r: (inf if r[0] is None else r[0], r[1]))
     ]
     return dict(
         homes=len(rows),
@@ -152,10 +152,12 @@ def bus_points(lines):
     return [p for line in lines if line["type"] == "Bus" for p in line["stops"]]
 
 
-def _curbs(read, routes, tolerance):
+def _curbs(read, routes, tolerance, roads=None):
+    if roads is None:
+        roads = read("roads")["segments"]
     mids = [
         (i, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
-        for i, _, _, a, b, *_ in read("roads")["segments"]
+        for i, _, _, a, b, *_ in roads
     ]
     nearby = {}
     for points in routes:
@@ -209,7 +211,78 @@ def _project(plan, baseline, radius, existing):
     return {i for d, i, _ in rows if d <= radius}
 
 
-def bus_plan(read, points, tolerance, box, radius, compare_points=None):
+def street_frame(read, metric):
+    if metric == "direct":
+        return None
+    if metric != "street":
+        raise ValueError("Choose direct or street")
+    start = read("state")
+    if not start["paused"]:
+        raise ValueError("Street comparisons require a paused city")
+    return start["frame"]
+
+
+def verify_frame(read, frame):
+    end = read("state")
+    if not end["paused"] or end["frame"] != frame:
+        raise ValueError("Simulation changed during street capture. Inspect and retry while paused.")
+
+
+def street_network(read, rows):
+    from access import Streets, live_edges
+
+    details = {
+        v[0]: v for chunk in chunks(rows, 64)
+        for v in read("roadinfo", *(r[0] for r in chunk))["roads"]
+    }
+    return Streets(live_edges(rows, details)), details
+
+
+def _street_projections(plans, buildings, lines, box, radius, network, densities):
+    """Reuse the graph and building projections for every proposed loop."""
+    from access import loop_lengths
+
+    stops = [
+        (line["number"], network.attach(p))
+        for line in lines if line["type"] == "Bus" for p in line["stops"]
+    ]
+    nearest = network.distances([link for _, link in stops])
+    homes = [
+        (b[0], b[2], network.attach(b[2]))
+        for b in buildings if b[6] == "Residential" and inside(b[2], box)
+    ]
+    baseline = [(nearest(link), i, point) for i, point, link in homes]
+    before = _coverage(baseline, radius, len(stops))
+    plans[0].update(
+        metric="street", before=before,
+        unattached_homes=sum(link is None for _, _, link in homes),
+        unattached_stops=sum(link is None for _, link in stops),
+    )
+    covered = []
+    for plan in plans:
+        proposed = [
+            network.attach(p, segment=stop["segment"])
+            for p, stop in zip(plan["snapped"], plan["stops"], strict=True)
+        ]
+        if None in proposed:
+            raise ValueError("A snapped stop is off its street. Move the waypoint and recheck.")
+        reach = network.distances(proposed)
+        added = [reach(link) for _, _, link in homes]
+        rows = [(min(d, new), i, p) for (d, i, p), new in zip(baseline, added, strict=True)]
+        total = _coverage(rows, radius, len(stops) + len(proposed))
+        plan.update(
+            projected=total,
+            streets=loop_lengths(network, proposed, plan["snapped"]),
+            line_homes=sum(d <= radius for d in added),
+            newly_covered=total["covered"] - before["covered"],
+            transfer_lines_120m=sorted({n for n, stop in stops if reach(stop) <= 120}),
+            stop_density=[densities[s["segment"]] for s in plan["stops"]],
+        )
+        covered.append({i for d, i, _ in rows if d <= radius})
+    return covered
+
+
+def bus_plan(read, points, tolerance, box, radius, compare_points=None, metric="direct"):
     check_box(box)
     if not 10 <= radius <= 2000:
         raise ValueError("Use a 10-2000 m service radius")
@@ -223,7 +296,12 @@ def bus_plan(read, points, tolerance, box, radius, compare_points=None):
             raise ValueError(
                 "Use 3-24 distinct loop points without repeated end, tolerance 20-300 m"
             )
-    pools = _curbs(read, routes, tolerance)
+    frame = street_frame(read, metric)
+    roads = read("roads")["segments"]
+    if metric == "street":
+        network, _ = street_network(read, roads)
+        roads = [r for r in roads if r[0] in network.ends]
+    pools = _curbs(read, routes, tolerance, roads)
     primary = _snap(points, pools[0], tolerance)
     if compare_points is not None:
         try:
@@ -232,12 +310,21 @@ def bus_plan(read, points, tolerance, box, radius, compare_points=None):
             raise ValueError(f"Comparison route: {exc}") from exc
 
     homes = read("footprints")["buildings"]
-    current = bus_points(read("lines")["lines"])
-    baseline = _home_distances(homes, current, box)
-    primary["before"] = _coverage(baseline, radius, len(current))
-    first = _project(primary, baseline, radius, len(current))
+    lines = read("lines")["lines"]
+    plans = [primary] if compare_points is None else [primary, other]
+    if metric == "street":
+        verify_frame(read, frame)
+        primary["frame"] = frame
+        results = _street_projections(
+            plans, homes, lines, box, radius, network, {r[0]: r[5] for r in roads}
+        )
+    else:
+        current = bus_points(lines)
+        baseline = _home_distances(homes, current, box)
+        primary["before"] = _coverage(baseline, radius, len(current))
+        results = [_project(plan, baseline, radius, len(current)) for plan in plans]
     if compare_points is not None:
-        second = _project(other, baseline, radius, len(current))
+        first, second = results
         primary["comparison"] = other
         lost, gained = first - second, second - first
         primary["difference"] = {
@@ -248,6 +335,10 @@ def bus_plan(read, points, tolerance, box, radius, compare_points=None):
             "comparison_only_examples": nsmallest(8, gained),
         }
     primary["next"] = (
+        "Inspect detours and null legs before comparing coverage. Legs start at stop 1 and close "
+        "the loop. Undirected estimates omit footpaths, highways, turn rules and vehicle routing. "
+        "Check city_bus_status and preview before building."
+        if metric == "street" else
         "Compare home coverage at equal radii. Check city_bus_status before recommending a line."
     )
     return primary

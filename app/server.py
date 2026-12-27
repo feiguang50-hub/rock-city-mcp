@@ -48,7 +48,7 @@ elif READ_ONLY:
 Call city_start first. Stop if ready is false. Verify the city and pass its session to each planner. Reinspect after a reload. Coordinates are [x,z] metres. Cash is in cents.
 Start with city_review. For warnings and spare capacity use city_health. While paused, city_horizon(target) estimates bottlenecks and city_expansion(compare=false) checks districts.
 Use city_map(layer="traffic") and city_corridors for busy streets. A snapshot does not prove delay. Use city_nearby(point) to inspect access. Report uncertainty when the simulation is moving.
-Use city_coverage(metric="street") while paused for detours. Add stop=[bus line number,1-based ordinal] to test removal and adjacent moves without changing the line. For transit inspect city_bus_status. Compare two 3-24 stop proposals in one city_bus_plan call with points and compare_points at the same radius. Check snapped stops, projected home counts and difference. These are straight-line distances. No route or ridership is guaranteed.
+Use city_coverage(metric="street") while paused for detours. Add stop=[bus line number,1-based ordinal] to test removal and adjacent moves without changing the line. For transit inspect city_bus_status. Compare two 3-24 stop proposals in one city_bus_plan call with points and compare_points at the same radius. Check snapped stops, projected home counts and difference. Default direct. Use metric="street" when paused, then inspect streets.detours, streets.max_walk_m and newly_covered. Review an existing route via city_bus_status(line=number).
 Use city_dispatch for waste pressure and city_repairs to inspect damage. Report observations, a recommendation and unresolved risks. Do not claim changes or spend funds."""
 elif FOCUS:
     GUIDE = """Call city_start, verify city and pause. Use city_horizon(session,target) to stage growth. Use city_review(detail="plan") or city_watch(wait=true,report="plan",seconds=24,milestones=true) for traffic history. Check stop_verified and alerts. Evaluate crossings via city_expansion(compare=false). Inspect city_repairs and checkpoint before city_repair. Switch to play for city_waste_cycle.
@@ -116,7 +116,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.5.0.dev3",
+        package="1.5.0.dev4",
         bridge="4.7",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),

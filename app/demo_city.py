@@ -76,11 +76,14 @@ class DemoCity:
         if cmd == "roadtypes":
             return dict(types=[[91, "Basic Road Decoration Trees", 16, 1, 1, True]])
         if cmd == "roadinfo":
-            return dict(
-                roads=[
-                    [int(i), "Basic Road", "Created", [1, 0], [-1, 0], [50, 0], 80] for i in args
-                ]
-            )
+            roads = []
+            for value in args:
+                i = int(value)
+                a, b = self.roads[i - 1][3:5]
+                direction = [(y - x) / 100 for x, y in zip(a, b)]
+                mid = [(x + y) / 2 for x, y in zip(a, b)]
+                roads.append([i, "Basic Road", "Created", direction, [-x for x in direction], mid, 80])
+            return dict(roads=roads)
         if cmd == "lines":
             return dict(lines=self.lines)
         if cmd == "busstops":

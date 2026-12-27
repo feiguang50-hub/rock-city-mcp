@@ -40,19 +40,14 @@ def city_coverage(
     metric: Literal["direct", "street"] = "direct",
     stop: tuple[int, int] | None = None,
 ) -> dict:
-    """Count residential centres within radius metres. Box [minX,minZ,maxX,maxZ] filters homes only. Default direct. Use street while paused to flag detours via shared road nodes. Excludes footpaths, crossing rules and capacity. For a citywide street bus comparison only, pass stop=[line number, 1-based ordinal] to test removal and nearby moves at radius and a second radius (400 m if radius <400, else 250 m)."""
+    """Count residential centres within radius metres. Box [minX,minZ,maxX,maxZ] filters homes only. Default direct. Use street while paused to flag detours via shared road nodes. Excludes footpaths, crossing rules and capacity. For a citywide street bus comparison only, pass stop=[line number, 1-based ordinal] to test any-bus and same-line access after removal or nearby moves at radius and a second radius (400 m if radius <400, else 250 m)."""
     if stop is not None and (metric != "street" or service != "bus" or box is not None):
         raise ValueError("Stop review requires citywide bus coverage, metric=street and no box")
     planning.check_box(box)
     if not 10 <= radius <= 2000:
         raise ValueError("Use a 10-2000 m service radius")
     read = reader(session)
-    if metric == "street":
-        start = read("state")
-        if not start["paused"]:
-            raise ValueError("Street comparisons require a paused city")
-    elif metric != "direct":
-        raise ValueError("Choose direct or street")
+    frame = planning.street_frame(read, metric)
     inactive = []
     if service == "bus":
         lines = read("lines")["lines"]
@@ -73,20 +68,14 @@ def city_coverage(
     import access
 
     rows = read("roads")["segments"]
-    details = {
-        v[0]: v for chunk in planning.chunks(rows, 64)
-        for v in read("roadinfo", *(r[0] for r in chunk))["roads"]
-    }
+    network, details = planning.street_network(read, rows)
     homes = [(b[0], b[2]) for b in buildings if b[6] == "Residential" and planning.inside(b[2], box)]
-    network = access.Streets(access.live_edges(rows, details))
     if stop is not None:
         result = access.stop_review(read, network, homes, lines, rows, details, stop, radius)
     else:
         result = access.report(network, homes, points, radius)
-    end = read("state")
-    if not end["paused"] or end["frame"] != start["frame"]:
-        raise ValueError("Simulation changed during street capture. Inspect and retry while paused.")
-    result.update(frame=start["frame"], service=service)
+    planning.verify_frame(read, frame)
+    result.update(frame=frame, service=service)
     if inactive:
         result["inactive"] = dict(
             count=len(inactive), building_ids=inactive[:8],
@@ -102,10 +91,11 @@ def city_bus_plan(
     radius: int = 250,
     tolerance: int = 160,
     compare_points: list[Point] | None = None,
+    metric: Literal["direct", "street"] = "direct",
 ) -> dict:
-    """Snap 3-24 distinct loop points to free curbs. Omit closing point. Optionally compare_points for a second proposal on the same homes and existing stops. Difference counts use straight-line coverage, net is second minus first, examples show up to 8 building IDs per side. No construction."""
+    """Snap 3-24 distinct loop points to free curbs. Omit closing point. Optionally compare_points for a second proposal on the same homes and existing stops. Default direct. While paused use street for street reach, potential transfers, stop densities and loop detours. Net is second minus first. No construction."""
     try:
-        return planning.bus_plan(reader(session), points, tolerance, box, radius, compare_points)
+        return planning.bus_plan(reader(session), points, tolerance, box, radius, compare_points, metric)
     except RuntimeError as exc:
         if "Bus unavailable" not in str(exc):
             raise
@@ -142,9 +132,22 @@ def city_shortcuts(session: str, center: Point, radius: int = 400) -> dict:
     return planning.shortcuts(reader(session), center, radius)
 
 
-def city_bus_status(session: str, point: Point | None = None, radius: int = 500) -> dict:
-    """Check bus unlock, depot assets, existing depots and dispatch. Supply a point to search for a powered serviced lot near it. No construction."""
+def city_bus_status(
+    session: str, point: Point | None = None, radius: int = 500, line: int | list[int] | None = None
+) -> dict:
+    """Check unlock, depot lots near point and dispatch. Or pass one line number (detail) or a list of up to 12 (table) while paused to check passenger averages, routing flags, walk between stops and unique homes at 250/400 m. No construction."""
     read = reader(session)
+    if line is not None:
+        import access
+
+        if point is not None:
+            raise ValueError("Use line or a depot search point separately")
+        frame = planning.street_frame(read, "street")
+        buses = [v for v in read("lines")["lines"] if v["type"] == "Bus"]
+        homes = [b[2] for b in read("footprints")["buildings"] if b[6] == "Residential"]
+        network, _ = planning.street_network(read, read("roads")["segments"])
+        planning.verify_frame(read, frame)
+        return access.line_review(network, buses, line, homes, frame)
     svc = read("services")
     if "bus_unlocked" not in svc:
         raise ValueError("Use Bridge 4.5 to identify depots")
