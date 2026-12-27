@@ -1,5 +1,11 @@
 # Changes
 
+## 1.4.0-rc.3 · Private candidate
+
+- Run the terminal tour or start an MCP server through uvx or a local Python wheel. The game mod is still a separate Windows build.
+- Preserve the virtual environment executable path for clients on systems with symlinked Python interpreters.
+- Exercise the installed console command from an empty working directory in CI. Reject a standalone --focus flag to make editing permissions explicit.
+
 ## 1.4.0-rc.2 · Private candidate
 
 - Compare two realistic coverage trade-offs in one eight-building synthetic district. Inspect the bilingual [offline replay](docs/route-lab.html) or query the live demo server.

@@ -10,13 +10,13 @@ base = Path(__file__).resolve().parent.parent
 def config(mode):
     args = ["-B", "-X", "utf8", str(base / "app" / "server.py")]
     if mode == "demo":
-        return dict(command=str(Path(sys.executable).resolve()), args=args + ["--demo"])
+        return {"command": sys.executable, "args": args + ["--demo"]}
     if mode not in ("observe", "play", "focus"):
         raise ValueError("Choose demo, observe, play or focus")
     args.append("--read-only" if mode == "observe" else "--play")
     if mode == "focus":
         args.append("--focus")
-    return dict(command=str(Path(sys.executable).resolve()), args=args)
+    return {"command": sys.executable, "args": args}
 
 
 def generate():

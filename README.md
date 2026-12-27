@@ -8,7 +8,7 @@
 
 [What the numbers hide](docs/field-report.md) · A transfer reduced landfill inventory while more buildings went without collection. The report includes the sampling method and the limits of this single playthrough.
 
-**1.4.0-rc.2 · Bridge 4.6 · Private source candidate.** License selection is pending. No game files, saves, model or Python runtime are bundled.
+**1.4.0-rc.3 · Bridge 4.6 · Private source candidate.** License selection is pending. No game files, saves, model or Python runtime are bundled.
 
 ## Try the bus challenge
 
@@ -19,8 +19,10 @@
 From this checkout with [uv](https://docs.astral.sh/uv/) installed, run
 
 ~~~sh
-uv run --python 3.13 --with-requirements app/requirements.txt python app/demo.py
+uvx --python 3.13 --from . rock-city-mcp --tutorial
 ~~~
+
+To connect an AI client, use [the uvx configuration](docs/setup.md#start-with-uvx) with an absolute checkout path and `--demo`. Use `--tutorial` only for the terminal tour.
 
 A local client starts the server and exercises **10 read-only tools** against a synthetic town. No API key or game install is needed. The first run downloads dependencies. The example uses the same planners as a live city.
 

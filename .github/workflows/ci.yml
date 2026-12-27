@@ -43,5 +43,13 @@ jobs:
         run: |
           npm install --prefix examples --no-save --no-package-lock --ignore-scripts --no-audit --no-fund @modelcontextprotocol/sdk@1.32.3
           node examples/compare.mjs
+      - name: Build and test the installed wheel
+        shell: pwsh
+        run: |
+          $python = if ($IsWindows) { ".\.venv\Scripts\python.exe" } else { "python" }
+          & $python -m pip wheel --no-deps --wheel-dir dist .
+          if ($LASTEXITCODE) { throw "Wheel build failed" }
+          $wheel = (Resolve-Path 'dist/rock_city_mcp-*.whl').Path
+          & $python -X utf8 app/test_wheel.py $wheel
       - name: Check source distribution
         run: python package_local.py --source-only

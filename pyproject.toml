@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling>=1.26,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rock-city-mcp"
+version = "1.4.0rc3"
+description = "Local MCP server for planning and managing Cities: Skylines 1 cities"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+classifiers = ["Private :: Do Not Upload"]
+dependencies = [
+    "mcp==1.30.0",
+    "pillow==13.0.0",
+    "pydantic==2.14.4",
+]
+
+[project.scripts]
+rock-city-mcp = "rockcity_mcp.cli:main"
+
+[project.urls]
+Repository = "https://github.com/feiguang50-hub/rock-city-mcp"
+
+[tool.hatch.build]
+include = [
+    "/cli.py",
+    "/PLAYBOOK.md",
+    "/app/assistant_tools.py",
+    "/app/atlas.py",
+    "/app/atlas.html",
+    "/app/background.py",
+    "/app/city.py",
+    "/app/configure.py",
+    "/app/demo.py",
+    "/app/demo_city.py",
+    "/app/doctor.py",
+    "/app/horizon.py",
+    "/app/metro.py",
+    "/app/planning.py",
+    "/app/review.py",
+    "/app/server.py",
+]
+
+[tool.hatch.build.targets.wheel.sources]
+"" = "rockcity_mcp"

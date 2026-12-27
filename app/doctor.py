@@ -1,13 +1,14 @@
 """Verify generated settings and MCP handshakes. No simulation commands."""
 
-import logging
 import asyncio
 import json
+import logging
 import os
 import tomllib
+
+from configure import base, config
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from configure import base, config
 
 
 async def check(mode, local=None):
@@ -25,6 +26,11 @@ async def check(mode, local=None):
     params = StdioServerParameters(
         **entry, env={"LOCALAPPDATA": str(local or os.environ["LOCALAPPDATA"])}
     )
+    return await check_server(mode, params)
+
+
+async def check_server(mode, params):
+    """Exercise a configured server, including an installed CLI in a clean directory."""
     async with stdio_client(params) as streams, ClientSession(*streams) as client:
         info = await client.initialize()
         assert "city_start" in info.instructions

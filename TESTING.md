@@ -15,6 +15,10 @@ Run `py -3.13 bootstrap.py` on Windows. It installs dependencies, checks their c
 
 The IPC test runs two server processes, simulates an outdated bridge and a session switch, checks a second writer is denied and verifies takeover after process exit. A mock confirms protocol behavior only. Keep live tests out of CI.
 
+## Installed wheel
+
+Build with `uv build --wheel`. Run `python app/test_wheel.py PATH_TO_WHEEL` from the checkout with the pinned test dependencies. This test needs network access to install the server dependencies in a fresh virtual environment. It compares the embedded handbook and atlas template with their sources, starts the command outside the checkout, runs the tutorial and tests the installed server through MCP stdio. Linux covers demo. Windows also covers the default read-only, play and focus modes with a disposable profile.
+
 ## Independent JavaScript client
 
 Use Node.js with npm from the repository root. Install the [pinned Python dependencies](app/requirements.txt) in a Python 3.13 environment. If the interpreter is outside PATH, pass its executable path after the script name.

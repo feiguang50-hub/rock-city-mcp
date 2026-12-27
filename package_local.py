@@ -50,7 +50,7 @@ def main():
             ".mjs",
             ".svg",
             ".txt",
-        } and path not in {".gitignore", ".gitattributes", "LICENSE"}:
+        } and path not in {".gitignore", ".gitattributes", "pyproject.toml", "LICENSE"}:
             raise ValueError(path)
         if (BASE / path).is_symlink() or (BASE / path).is_dir():
             raise ValueError(path)

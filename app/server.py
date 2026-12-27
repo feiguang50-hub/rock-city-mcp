@@ -104,7 +104,7 @@ def city_start() -> dict:
         / "RockCityBridge4.dll"
     )
     result = dict(
-        package="1.4.0-rc.2",
+        package="1.4.0-rc.3",
         bridge="4.6",
         mode=MODE,
         standard_mod_path_exists=None if DEMO else installed.is_file(),
@@ -751,7 +751,7 @@ def city_road_batch_apply(session: str, ticket: str, max_cents: int) -> dict:
         return batches.commit(session, ticket, max_cents)
 
 
-if __name__ == "__main__":
+def main():
     import argparse
 
     parser = argparse.ArgumentParser()
@@ -760,5 +760,11 @@ if __name__ == "__main__":
     modes.add_argument("--demo", action="store_true")
     modes.add_argument("--play", action="store_true")
     parser.add_argument("--focus", action="store_true")
-    parser.parse_args()
+    args = parser.parse_args()
+    if args.focus and not args.play:
+        parser.error("--focus requires --play")
     mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()
