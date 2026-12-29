@@ -49,8 +49,8 @@ def main():
         "--game", type=Path, help="Compile the mod from your game folder. Use auto for Steam."
     )
     args = parser.parse_args()
-    if sys.platform != "win32" or sys.version_info[:2] != (3, 13) or sys.maxsize < 2**32:
-        parser.error("Use 64-bit Python 3.13 on Windows.")
+    if sys.platform != "win32" or not ((3, 12) <= sys.version_info[:2] < (3, 15)) or sys.maxsize < 2**32:
+        parser.error("Use 64-bit Python 3.12-3.14 on Windows.")
     if args.game == Path("auto"):
         try:
             args.game = find_game()
@@ -64,7 +64,7 @@ def main():
     def run(*command, **kwargs):
         subprocess.run([PYTHON, "-B", "-X", "utf8", *command], cwd=ROOT, check=True, **kwargs)
 
-    run("-c", "import sys; assert sys.version_info[:2] == (3, 13) and sys.maxsize > 2**32")
+    run("-c", "import sys; assert (3, 12) <= sys.version_info[:2] < (3, 15) and sys.maxsize > 2**32")
     run("-m", "pip", "install", "--only-binary=:all:", "-r", "app/requirements.txt")
     run("-m", "pip", "check")
     if args.game:

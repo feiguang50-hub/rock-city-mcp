@@ -8,23 +8,23 @@
 
 > 用 Rock City 检查当前城市。如果要发展到 2.5 万人，最先要解决什么？指出依据和位置，暂时别动工。
 
-AI 先调用 `city_start` 确认城市，再用 `city_review(detail="next", target=25000)` 查优先事项。主分支支持这个用法。正式版 v1.4.0 可用 `city_horizon` 和 `city_review(detail="plan")` 分别查询。
+AI 先调用 `city_start` 确认城市，再用 `city_review(detail="next", target=25000)` 查优先事项。
 
 在一次[实机测试](docs/field-report.md#one-decision-at-a-time)中，高中和公园的首选地块重合了。检查学位缺口后先建高中，沿街 400 米内能到达高中的住宅从 363 栋增加到 403 栋。之后改了三段街道，把两片林荫路接起来，保留了原有建筑和公交站。覆盖范围采用路网估算。
 
 ## Windows 源码安装
 
-准备 64 位 Python 3.13、游戏本体和支持本地 MCP 的 AI 客户端。主分支可以自动查找 Steam 安装目录。在源码目录打开 PowerShell 运行以下命令。
+准备 64 位 Python 3.12–3.14、游戏本体和支持本地 MCP 的 AI 客户端。安装脚本可以自动查找 Steam 安装目录。在源码目录打开 PowerShell 运行以下命令。
 
 ~~~powershell
 .\setup.cmd --game auto
 ~~~
 
-如果存在多份游戏或找不到游戏，把 `auto` 换成带引号的游戏目录。v1.4.0 需要直接填写目录。只看演示运行 `.\setup.cmd` 即可。
+如果存在多份游戏或找不到游戏，把 `auto` 换成带引号的游戏目录。只看演示运行 `.\setup.cmd` 即可。
 
 1. 安装脚本创建虚拟环境，安装固定版本的依赖，按需编译 Mod，生成客户端配置并在隔离目录测试。测试时三个真实游戏模式显示 `ready=false` 属正常情况。
-2. 连接游戏时，先单独备份存档。退出游戏，运行 `.\mod\deploy.ps1`，在内容管理器启用 Rock City Bridge（主分支 4.7，v1.4.0 正式版 4.6），载入城市。已有同版 Mod 无需重装。遇到未知 DLL 请先保留原件，见[安装与恢复](docs/setup.md)。
-3. 主分支可先运行 `.\check.cmd --city --target 25000`，通过只读配置核对城市名称和优先事项。这个命令不会推进游戏。
+2. 连接游戏时，先单独备份存档。退出游戏，运行 `.\mod\deploy.ps1`，在内容管理器启用 Rock City Bridge 4.7（也兼容 4.6），载入城市。已有同版 Mod 无需重装。遇到未知 DLL 请先保留原件，见[安装与恢复](docs/setup.md)。
+3. 可先运行 `.\check.cmd --city --target 25000`，通过只读配置核对城市名称和优先事项。这个命令不会推进游戏。
 4. 从 `config/` 选一个模式的配置片段，合并到现有客户端设置，再重新连接。Codex 用 `.toml`，接受 mcpServers 的客户端用 `.json`，VS Code 用 `.vscode.json`。移动项目后需重新生成配置。
 
 | 配置 | 工具数 | 能否修改游戏 | 用途 |
@@ -40,14 +40,14 @@ AI 先调用 `city_start` 确认城市，再用 `city_review(detail="next", targ
 
 在一座 20,196 人的城市里，有栋住宅距公交站直线约 72 米，沿街道走却估算要绕 433 米。全城 1,154 栋住宅按直线距离都在站点 250 米范围内，沿街道估算则有 189 栋超出范围。[复查方法和局限](docs/field-report.md#street-access)。
 
-使用主分支源码时，暂停城市，让 AI 用当前会话调用 `city_coverage(service="bus", metric="street", radius=400)`。先看绕行最远的住宅，再检查附近有没有人行捷径。工具会列出值得勘察的路段，选址、车辆调度和实际客流仍需在游戏内确认。v1.4.0 正式版只支持直线距离。
+暂停城市，让 AI 用当前会话调用 `city_coverage(service="bus", metric="street", radius=400)`。先看绕行最远的住宅，再检查附近有没有人行捷径。工具会列出值得勘察的路段，选址、车辆调度和实际客流仍需在游戏内确认。
 
 ## 1.4 跨区经营
 
 - 暂停后用 city_expansion 查看各区住宅、就业建筑、公交和公园覆盖、跨界道路及可买地块。只查已购区用 compare=false。用 city_map 的 region 图层查看跨区路段密度和服务分布。新地块采样按 240 米间距估算，不能保证地块可建。购买后重新询价。
-- 用 city_dispatch 逐座查看填埋场库存和出车数。主分支的 city_waste_cycle 仅在没有收运告警时建议新转运。推进 5 至 30 秒并确认正常暂停后，默认让本次开启转运的填埋场恢复收运。转运期间约每两秒抽查一次，同时有 4 栋楼报警就请求提前暂停。需要持续转运时再传 keep_emptying=true。v1.4.0 可能保持转运状态。中断后用 city_state 和 city_waste 检查实际状态。
-- 主分支支持 `city_watch(wait=true, report="waste", seconds=20)`，只推进观察，不下转运命令。看 collection 里的 peak、end 和逐栋记录。实测有两家工厂各有三次采样报警，首尾两次读数却都是零。
-- city_repairs 的 items 列出倒塌建筑、阻塞原因和原地重建价格。主分支另列 abandoned_alerts，只包含仍有告警的废弃建筑。它们没有维修报价。先另存，用原值向 city_repair 提交 building、build、cost_cents 和 frame。仅支持电杆和满足重建条件的单体公共设施。维修后检查管网、电网和实际运营。断线要单独重接。
+- 用 city_dispatch 逐座查看填埋场库存和出车数。`city_waste_cycle` 仅在没有收运告警时建议新转运。推进 5 至 30 秒并确认正常暂停后，默认让本次开启转运的填埋场恢复收运。转运期间约每两秒抽查一次，同时有 4 栋楼报警就请求提前暂停。需要持续转运时再传 keep_emptying=true。中断后用 city_state 和 city_waste 检查实际状态。
+- 支持 `city_watch(wait=true, report="waste", seconds=20)`，只推进观察，不下转运命令。看 collection 里的 peak、end 和逐栋记录。实测有两家工厂各有三次采样报警，首尾两次读数却都是零。
+- city_repairs 的 items 列出倒塌建筑、阻塞原因和原地重建价格，另列 abandoned_alerts，只包含仍有告警的废弃建筑。它们没有维修报价。先另存，用原值向 city_repair 提交 building、build、cost_cents 和 frame。仅支持电杆和满足重建条件的单体公共设施。维修后检查管网、电网和实际运营。断线要单独重接。
 
 ## 长期规划
 
@@ -61,7 +61,7 @@ AI 先调用 `city_start` 确认城市，再用 `city_review(detail="next", targ
 - 日常查询用 city_review。暂停时加 detail="plan" 查看绿化、站点和公园覆盖。单次快照不会建议扩容。
 - 采样用 city_watch，传入当前 session、seconds=24、wait=true、report="plan"。改造后先等车流恢复，再用相同参数复测。只需简短结果则用 report="pulse"。工具内部仍会向游戏发出多次读取。
 - 持续高密度指至少 3 个不同帧的样本中有三分之二或以上密度达到 70。推荐排除已绿化路段、受保护道路和站点附近路段。观察均值与高密度总长，防止拥堵转移。密度不能直接换算成通勤时间。
-- 林荫路候选优先连接现有树带、学校、公园与住宅。主分支会检查普通公园和已解锁的 5×5 狗公园，按 400 米沿街新增住宅数排序，第二处会扣掉与第一处重复的住宅。同等收益时优先考虑学校和林荫路。原先的 250 米直线指标保留作对照。新公园要等游戏启用后才计入覆盖。无合适用地会返回空列表。报价和施工仍需分开调用。
+- 林荫路候选优先连接现有树带、学校、公园与住宅。规划会检查普通公园和已解锁的 5×5 狗公园，按 400 米沿街新增住宅数排序，第二处会扣掉与第一处重复的住宅。同等收益时优先考虑学校和林荫路。原先的 250 米直线指标保留作对照。新公园要等游戏启用后才计入覆盖。无合适用地会返回空列表。报价和施工仍需分开调用。
 
 ## 公交站点与车流
 
@@ -75,7 +75,7 @@ AI 先调用 `city_start` 确认城市，再用 `city_review(detail="next", targ
 
 查两条路为什么没接上时，暂停后用 `city_shortcuts(center=[x,z], radius=240, waste=true)`。工具会标出直连时挡路的建筑，并尝试沿两条尽头路的方向转弯。看地形采样、跨越的电线和预计缩短收运距离的建筑数。施工后用 `city_chain_plan(points=原折点, kind="trees", inspect=true)` 顺着节点逐段核对。一次[东侧工业区实测](docs/field-report.md#joining-two-dead-ends)里，两笔施工回执对应五段林荫路。
 
-主分支的 Bridge 4.7 增加实验性车辆采样。先看 `city_start` 的 `vehicle_motion`。开启时，`city_watch(wait=true, seconds=24, report="plan")` 会分别记录公交停站、其他车辆近乎静止及两者同时出现的次数。4.6 仍可用道路密度和站位比较。
+Bridge 4.7 增加实验性车辆采样。先看 `city_start` 的 `vehicle_motion`。开启时，`city_watch(wait=true, seconds=24, report="plan")` 会分别记录公交停站、其他车辆近乎静止及两者同时出现的次数。4.6 仍可用道路密度和站位比较。
 
 ## 道路与市政功能
 
@@ -130,7 +130,7 @@ AI 先调用 `city_start` 确认城市，再用 `city_review(detail="next", targ
 
 ## 规划助手
 
-开发版支持 Bridge 4.6 和 4.7。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
+v1.5.0 同时支持 Bridge 4.6 和 4.7。使用旧版配置的客户端需要改用本目录生成的配置。直接启动默认只读，游玩配置显式添加 --play。便携包可运行 check.cmd 测试，不依赖真实游戏。源码构建请看 [英文说明](README.md) 和 [测试指南](TESTING.md)。
 
 | 需求 | 工具 | 结果如何使用 |
 |---|---|---|---|

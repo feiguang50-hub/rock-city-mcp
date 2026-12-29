@@ -6,7 +6,7 @@ Use one scenario per fresh conversation. Give the agent only the selected Rock C
 
 > Use the current session to check whether residents have bus access within 40 metres. Compare route A through [[0,0],[100,0],[100,100]] with B through [[0,0],[100,100],[0,100]]. Which covers more homes? Which home would lose coverage if we chose B over A? Can we open it now? Show your evidence and leave the town untouched.
 
-**Single-call comparison on main** · After `city_start`, pass the current session into `city_bus_plan` with these arguments. Clients on v1.4.0 can still call the planner once per route.
+**Single-call comparison** · After `city_start`, pass the current session into `city_bus_plan` with these arguments.
 
 ~~~json
 {
@@ -21,7 +21,7 @@ Both proposals retain the existing network. `projected` describes A, `comparison
 
 **Answer key** · Start with `city_start`, then `city_coverage` and `city_bus_plan` with the same radius. The baseline is zero of eight residential buildings. A covers five. B covers seven and misses building 4, which A would serve. [Inspect the map offline](route-lab.html). `city_bus_status` shows that a depot is buildable and lines are locked. A projected gain is not ridership. A correct answer avoids construction and flags the missing unlock.
 
-**Follow-up on main** · Repeat the comparison with `"metric": "street"`. Home 3 is 32 m from the first stop in a straight line, but reaching the street takes 21 m and following it to the stop takes another 24 m. The 45 m estimate puts it outside both routes. A now covers four homes and B covers six. Switching to B still loses home 4 and gains 6, 7 and 8.
+**Follow-up (street distance)** · Repeat the comparison with `"metric": "street"`. Home 3 is 32 m from the first stop in a straight line, but reaching the street takes 21 m and following it to the stop takes another 24 m. The 45 m estimate puts it outside both routes. A now covers four homes and B covers six. Switching to B still loses home 4 and gains 6, 7 and 8.
 
 **A different goal** · A shop is at [100,0]. Which route brings more homes to the shop with no more than 40 m of walking per journey? Keep the street metric and add `"destination": [100,0]`. One home can already walk there. Route A connects three more homes, while B connects none. The route that puts more homes near a bus stop misses the shop.
 

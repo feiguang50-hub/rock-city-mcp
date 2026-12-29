@@ -8,23 +8,23 @@ Start with **observe** and a paused save. Ask your agent a specific question.
 
 > If this city grows to 25,000, what should I address first? Explain the evidence and leave the city unchanged.
 
-On main, the agent calls `city_start` and then `city_review(detail="next", target=25000)` with the returned session. On v1.4.0 use `city_horizon` and `city_review(detail="plan")` separately.
+The agent calls `city_start` and then `city_review(detail="next", target=25000)` with the returned session.
 
 In a [live run](docs/field-report.md#one-decision-at-a-time) the best park and high school sites competed for the same lot. The agent identified a projected shortage of school places. We chose the school and checked the streets after it opened. Forty more residential buildings had an estimated walk of 400 m or less to a high school. Three short upgrades then joined two tree-lined networks.
 
 ## Connect your own city
 
-Live play requires Windows x64, 64-bit Python 3.13, a local installation of the original Cities: Skylines, the Windows .NET Framework compiler and an MCP client with local stdio support. On main, Steam users can run this in PowerShell from a writable checkout.
+Live play requires Windows x64, 64-bit Python 3.12–3.14, a local installation of the original Cities: Skylines, the Windows .NET Framework compiler and an MCP client with local stdio support. Steam users can run this in PowerShell from a writable checkout.
 
 ~~~powershell
 .\setup.cmd --game auto
 ~~~
 
-If discovery fails, or on v1.4.0, replace `auto` with the quoted path to your game folder. For a synthetic demo run `.\setup.cmd` without arguments.
+If discovery fails, replace `auto` with the quoted path to your game folder. For a synthetic demo run `.\setup.cmd` without arguments.
 
 1. Setup creates `.venv`, installs pinned dependencies, builds the mod, generates local settings and tests against an isolated profile. **Skip `--game` for demo only.** Live modes should report `ready=false` during setup.
-2. For live use, close the game and run `.\mod\deploy.ps1`. Enable **Rock City Bridge 4.7** for the development checkout or **4.6** for v1.4.0 in Content Manager, then load a city. Keep an independent save backup. [Installation and rollback](docs/setup.md).
-3. On main, run `.\check.cmd --city --target 25000` to check the city through the generated observe settings. This command leaves the simulation unchanged.
+2. For live use, close the game and run `.\mod\deploy.ps1`. Enable **Rock City Bridge 4.7** (Bridge 4.6 remains compatible) in Content Manager, then load a city. Keep an independent save backup. [Installation and rollback](docs/setup.md).
+3. Run `.\check.cmd --city --target 25000` to check the city through the generated observe settings. This command leaves the simulation unchanged.
 4. Merge one generated entry from `config/` into your client and reconnect. Use `.json` for `mcpServers`, `.toml` for Codex or `.vscode.json` for VS Code. Setup leaves existing client settings alone.
 
 | Config prefix | Tools | Writes | Start here for |
@@ -46,11 +46,11 @@ If discovery fails, or on v1.4.0, replace `auto` with the quoted path to your ga
 
 A stop on the next block can be 72 metres away across the back of a building and over 430 metres away along the street. We found that case when replaying a city of 20,196 residents. Of 1,154 homes inside a 250 m circle around a stop, 189 were outside that distance by street. [Method and limits](docs/field-report.md#street-access).
 
-On the development branch, pause the city and ask the agent to call `city_coverage(service="bus", metric="street", radius=400)` with the current session. Inspect the largest detours and check the street on the ground before changing a route. The estimate omits independent footpaths and crossing rules. The v1.4.0 release only measures direct distance.
+Pause the city and ask the agent to call `city_coverage(service="bus", metric="street", radius=400)` with the current session. Inspect the largest detours and check the street on the ground before changing a route. The estimate omits independent footpaths and crossing rules.
 
 To check a proposed stop move, add `stop=[2,12]` for the twelfth stop on line 2. This returns the homes that would lose or gain access at both 250 m and 400 m. In the [live comparison](docs/field-report.md#should-we-move-a-busy-stop), a move that helped at 400 m cost 14 homes their closer stop.
 
-The current server can still use Bridge 4.6. The new 4.7 mod adds experimental vehicle observations to the plan report. Check `city_start.vehicle_motion` before relying on that field.
+The v1.5.0 server accepts both Bridge 4.6 and 4.7. Bridge 4.7 adds experimental vehicle observations to the plan report. Check `city_start.vehicle_motion` before relying on that field.
 
 A different test found 56 homes that would lose their stop on line 1 within 400 m. Every one still had a nearby stop on another line. Look at `same_line` before moving a stop.
 

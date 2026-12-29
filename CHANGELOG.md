@@ -1,57 +1,28 @@
 # Changes
 
-## Unreleased · 1.5.0.dev9
+## 1.5.0 · 2026-12-29
 
-- Use `setup.cmd --game auto` for Steam and `check.cmd --city --target 25000` for a read-only check of the generated client settings.
+### Compatibility & setup
+- Relaxed Python requirement from `3.13`-only to `>=3.12,<3.15` and dependency constraints in `pyproject.toml` to compatible ranges (`mcp>=1.25,<2`, `pillow>=11,<14`, `pydantic>=2.10,<3`). `app/requirements.txt` remains pinned for reproducible `setup.cmd` installs.
+- `setup.cmd` now automatically falls back from Python 3.13 to 3.12 or `py -3`.
+- Use `setup.cmd --game auto` to detect Steam installations and `check.cmd --city --target 25000` for a read-only check of the generated client settings.
+- CI now verifies installation and wheel execution on Python 3.12, 3.13 and 3.14.
+
+### Planning, street access & review
 - Request one priority with `city_review(detail="next", target=25000)` or after a bounded run with `city_watch(wait=true, report="next", seconds=18, goal=25000)`. The suggestion itself issues no quote or construction order.
-- Compare school and park sites along streets, look beyond dense blocks and favour links between separate tree-lined roads. Check fire access with and without temporary street blockages.
-
-## 1.5.0.dev8
-
-- Inspect damaged and abandoned buildings while the game is paused by a prompt. Refresh city_repairs after the pause clears for current repair quotes.
-
-## 1.5.0.dev7
-
-- Compare direct and street distances from a point to homes, workplaces and bus stops with city_nearby.
-- Pass a destination to city_bus_plan or a single-line city_bus_status. Check both walks combined and compare outward and return rides.
-
-## 1.5.0.dev6
-
-- Pause before city_shortcuts. The planner now uses street centrelines, explains blocked links and checks one bend between dead ends. It samples terrain, flags power crossings and optionally estimates waste access.
-- Inspect a built chain via city_chain_plan with inspect=true. Trace physical pieces by shared nodes, including automatic splits.
-
-## 1.5.0.dev5
-
-- Inspect individual landfills in city_dispatch. Track collection warnings by building with city_watch using report="waste" and wait=true.
-- Changed default for city_waste_cycle. A newly started transfer now returns to collection after a verified, unforced stop. Set keep_emptying=true to supervise a longer transfer. A sample with four or more garbage warnings can end a transfer early. Recheck state after interruptions.
-- Split combined building flags in health summaries. Show warnings on abandoned buildings separately from rebuild quotes.
-
-## 1.5.0.dev4
-
-- Compare proposed bus loops on paused streets. Check detours, transfer opportunities and the longest walk between stops before quoting a route.
-- Separate same-line losses from all-bus losses when reviewing a stop move.
-- Check passenger averages and unique residential reach for one line or compare up to twelve in a single call.
-
-## 1.5.0.dev3
-
-- Compare removing one bus stop with moving it to a nearby aligned curb. Report gains and losses at two radii from one paused observation.
-- Add experimental per-road vehicle counts to plan reports on Bridge 4.7. The server still supports 4.6, where these fields are absent.
-- For local deployments on main, the rollback slot is now `mod/backup-v46`. Keep the previous DLL before rebuilding.
-
-## 1.5.0.dev2
-
-- Compare direct distances and connected street access for stops, schools and parks with city_coverage. Check specific detours and search for missing service near unserved homes.
-- Rank park sites by additional homes within 400 m along streets. Break ties by school proximity and tree-lined frontage. Avoid counting the same home twice in a sequence.
-- Include unlocked 5×5 dog parks when a larger park cannot fit. Report inactive sites separately in street coverage and exclude parking lots.
-- Distinguish junctions from two connected street segments. List the busiest roads excluded from automatic upgrade suggestions.
-- Hold new landfill transfers while any building has a garbage warning.
+- Compare direct distances and connected street access for bus stops, schools and parks with `city_coverage(..., metric="street")`, `city_nearby`, `city_bus_plan` (including `compare_points` and `destination`) and `city_bus_status` (for one or up to twelve lines).
+- Shared road, stop and residential data speeds up paired route comparisons. See the [reproducible benchmark](TESTING.md#route-planning-benchmark).
+- Rank school and park sites (including unlocked 5×5 dog parks) along streets without double-counting overlapping reach, exclude parking lots and favour links between separate tree-lined roads. Check fire access with and without temporary street blockages.
+- Compare removing or moving a bus stop at two radii (`250 m` and `400 m`) in one paused observation, separating `same_line` losses from all-bus losses.
+- Pause before `city_shortcuts` to search street centrelines for blocked links and two-leg dead-end connections with terrain, power-crossing and optional waste-access estimates. Trace built chains via `city_chain_plan(..., inspect=true)`.
 - Export street endpoints and typed bus stops for [local replay](TESTING.md#street-access-replay).
 
-## 1.5.0.dev1
-
-- Compare two bus proposals with one optional `compare_points` argument. See net change, homes unique to either proposal and example building IDs. Existing single-route calls keep the same result structure.
-- Share road, stop and residential data between proposals. Skip distant stops during exact nearest-stop searches. See the [reproducible benchmark](TESTING.md#route-planning-benchmark).
-- Observe mode now returns a shorter handbook and prompt restricted to its available tools. The complete play guide remains available in the repository.
+### Operations, waste & Bridge 4.7
+- Inspect individual landfills in `city_dispatch` and track collection warnings per building with `city_watch(wait=true, report="waste")`.
+- `city_waste_cycle` now holds new transfers while any building has a garbage warning, samples roughly every two seconds (requesting an early pause at four warnings) and returns newly started transfers to collection after a verified, unforced stop by default (pass `keep_emptying=true` to keep draining).
+- Inspect damaged and abandoned buildings while paused by a prompt; split combined building flags in health summaries and list `abandoned_alerts` separately from rebuild quotes.
+- Bridge 4.7 adds experimental per-road vehicle observations (`vehicle_motion`) to plan reports. The server remains compatible with Bridge 4.6, where these fields are omitted. Local rollback uses `mod/backup-v46`.
+- Observe mode now returns a shorter handbook and prompt restricted to its available tools.
 
 ## 1.4.0 · First public release · 2026-12-27
 

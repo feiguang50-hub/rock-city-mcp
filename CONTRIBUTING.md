@@ -11,7 +11,7 @@ Welcome! We accept issues and pull requests in English or Chinese. Share only ma
 
 ## Make and verify a change
 
-1. Use a topic branch. Read the [architecture](docs/architecture.md) and run `py -3.13 bootstrap.py` on Windows.
+1. Use a topic branch. Read the [architecture](docs/architecture.md) and run `.\setup.cmd` (or `py -3.13 bootstrap.py`) on Windows. Python 3.12–3.14 are supported.
 2. Reproduce the issue before editing. Keep new data synthetic. Avoid user-specific paths, client settings, credentials, maps, saves, game files and binaries.
 3. Run `.\.venv\Scripts\python.exe check.py`. For changes to tools or configs repeat bootstrap. If the game is closed, run `.\mod\test-deploy.ps1` for installer changes.
 4. For changes to C# compile against a local game installation. Record the bridge revision and separate offline evidence from any live testing. Never exercise a new mutation on the only copy of a city.

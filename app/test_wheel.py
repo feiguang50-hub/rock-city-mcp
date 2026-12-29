@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,10 +15,32 @@ from doctor import check_server
 from mcp import StdioServerParameters
 
 
+def _version_tuple(text):
+    return tuple(int(part) for part in text.split("."))
+
+
+def _check_requirements_satisfy(dependencies, requirements):
+    pinned = {}
+    for line in requirements:
+        stripped = line.split("#", 1)[0].split(";", 1)[0].strip()
+        if "==" in stripped:
+            name, ver = stripped.split("==", 1)
+            pinned[name.strip().lower()] = ver.strip()
+    for dep in dependencies:
+        match = re.fullmatch(r"([A-Za-z0-9_.-]+)>=([0-9.]+),<([0-9.]+)", dep.strip())
+        assert match, f"Unexpected dependency spec: {dep}"
+        name, low, high = match.group(1).lower(), match.group(2), match.group(3)
+        assert name in pinned, f"Missing pinned requirement for {name}"
+        ver = _version_tuple(pinned[name])
+        assert _version_tuple(low) <= ver < _version_tuple(high), (
+            f"{name}=={pinned[name]} does not satisfy {dep}"
+        )
+
+
 def inspect_wheel(wheel):
     metadata = tomllib.loads((base / "pyproject.toml").read_text(encoding="utf8"))["project"]
     requirements = (base / "app/requirements.txt").read_text().splitlines()
-    assert set(metadata["dependencies"]) <= set(requirements)
+    _check_requirements_satisfy(metadata["dependencies"], requirements)
     with zipfile.ZipFile(wheel) as archive:
         assert archive.testzip() is None
         licenses = [name for name in archive.namelist() if name.endswith(".dist-info/licenses/LICENSE")]

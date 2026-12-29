@@ -108,7 +108,7 @@ At 21,406 residents two active landfills were 95.0% and 78.9% full. We ran two s
 
 In the first follow-up, two factories each appeared in three samples. They never appeared together. In the second follow-up, one more building reported a problem before the count returned to zero. Disappearing warnings alone cannot identify a pickup or the responsible truck.
 
-The second transfer exposed a delay in checking the stop condition. Both trials preceded the early pause change. On main, a transfer now requests a pause when a sample contains at least four affected buildings. In a separate observation without a transfer we set `garbage_limit=1`. The game paused early at one warning and returned to its original speed. We tested the four-building trigger with simulated data. Polling can miss events between samples.
+The second transfer exposed a delay in checking the stop condition. Both trials preceded the early pause change. Since v1.5.0, a transfer requests a pause when a sample contains at least four affected buildings. In a separate observation without a transfer we set `garbage_limit=1`. The game paused early at one warning and returned to its original speed. We tested the four-building trigger with simulated data. Polling can miss events between samples.
 
 At a later checkpoint with 22,164 residents, one residential building reported garbage again. Both sites were collecting and their loads were 89.5% and 82.2%. The short-term storage drop did not prevent later service problems.
 

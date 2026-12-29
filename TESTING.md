@@ -1,6 +1,6 @@
 # Local acceptance checks
 
-Use the portable runtime or a Python 3.13 environment with app/requirements.txt. Run from the package root. Do not enable Python optimization during tests.
+Use the portable runtime or a Python 3.12–3.14 environment with app/requirements.txt (or `.`). Run from the package root. Do not enable Python optimization during tests.
 
 | Check | Command in portable build | What it proves |
 |---|---|---|
@@ -11,7 +11,7 @@ Use the portable runtime or a Python 3.13 environment with app/requirements.txt.
 
 ## Source checkout
 
-Run `py -3.13 bootstrap.py` on Windows. It installs dependencies, checks their consistency, runs the offline suite and validates all twelve config snippets with an isolated profile. Replace `runtime` with `.venv\Scripts` in the portable commands. For the game-free tutorial on Windows or Linux run `python app/demo.py` with the pinned dependencies installed. It exercises a real stdio session against in-memory data.
+Run `.\setup.cmd` (or `py -3.13 bootstrap.py`) on Windows. It installs dependencies, checks their consistency, runs the offline suite and validates all twelve config snippets with an isolated profile. Replace `runtime` with `.venv\Scripts` in the portable commands. For the game-free tutorial on Windows or Linux run `python app/demo.py` with the dependencies installed. It exercises a real stdio session against in-memory data.
 
 The IPC test runs two server processes, simulates an outdated bridge and a session switch, checks a second writer is denied and verifies takeover after process exit. A mock confirms protocol behavior only. Keep live tests out of CI.
 
@@ -21,7 +21,7 @@ Build with `uv build --wheel`. Run `python app/test_wheel.py PATH_TO_WHEEL` from
 
 ## Independent JavaScript client
 
-Use Node.js with npm from the repository root. Install the [pinned Python dependencies](app/requirements.txt) in a Python 3.13 environment. If the interpreter is outside PATH, pass its executable path after the script name.
+Use Node.js with npm from the repository root. Install the [pinned Python dependencies](app/requirements.txt) in a Python 3.12–3.14 environment. If the interpreter is outside PATH, pass its executable path after the script name.
 
 ~~~sh
 npm install --prefix examples --no-save --no-package-lock --ignore-scripts --no-fund --no-audit @modelcontextprotocol/sdk@1.32.3
@@ -32,7 +32,7 @@ The [second client](examples/compare.mjs) starts a fresh demo-only stdio server.
 
 ## Route planning benchmark
 
-Run `python examples/benchmark.py --repeat 7 --json` on Python 3.13. To reproduce the baseline, copy the same script into the examples directory of a separate v1.4.0 checkout. It selects the older two-call interface there. Compare the final JSON lines for identical snapped stops and coverage results. Timings vary by machine.
+Run `python examples/benchmark.py --repeat 7 --json` on Python 3.12–3.14. To reproduce the v1.4.0 baseline, copy the same script into the examples directory of a separate v1.4.0 checkout. It selects the older two-call interface there. Compare the final JSON lines for identical snapped stops and coverage results. Timings vary by machine.
 
 A Windows run with 6,000 synthetic residential buildings, 4,096 roads, 240 existing stops and two eight-stop proposals produced the following medians over seven trials.
 
@@ -82,4 +82,4 @@ Run `python app/test_maps_live.py` while paused. Confirm the motion sample uses 
 
 1. Capture city_expansion twice with compare=false and true. Confirm matching owned boundary counts at the paused frame. Check the region map against known links. Requery all prices after a purchase.
 2. Checkpoint before city_repair. Use the inspected ID, build index, cost and frame. Check a stale quote is refused, a successful repair leaves the inspection list and service links remain intact. Do not induce damage just to run this test.
-3. Record individual storage and truck counts around city_waste_cycle. Compare aggregate stock, active unloading flags and garbage warnings. A lower count at one site may be a transfer to another site. On main, verify restored.emptying is false for a transfer the tool started and stopped. Confirm this independently via city_waste. Follow with city_watch(wait=true, report="waste", seconds=20) and check different buildings do not share a warning streak. Check the simulation stopped and explicitly end unwanted transfers before saving.
+3. Record individual storage and truck counts around city_waste_cycle. Compare aggregate stock, active unloading flags and garbage warnings. A lower count at one site may be a transfer to another site. Verify `restored.emptying` is false for a transfer the tool started and stopped. Confirm this independently via city_waste. Follow with city_watch(wait=true, report="waste", seconds=20) and check different buildings do not share a warning streak. Check the simulation stopped and explicitly end unwanted transfers before saving.
